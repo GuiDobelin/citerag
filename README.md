@@ -102,12 +102,15 @@ key's SHA-256 instead, as `tenant:sha256:<hex>`:
 
 ```bash
 KEY=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
-export CITERAG_API_KEYS="acme:sha256:$(printf %s "$KEY" | sha256sum | cut -d' ' -f1)"
+HASH=$(python -c "import hashlib, sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest())" "$KEY")
+export CITERAG_API_KEYS="acme:sha256:$HASH"
 curl -H "Authorization: Bearer $KEY" http://localhost:8000/documents   # or -H "X-API-Key: $KEY"
 ```
 
-A missing or wrong key gets `401`. Keys must be at least 16 characters, tenant names are
-lowercase letters, digits, `-` and `_`, and a malformed value stops the server at startup.
+A missing or wrong key gets `401`. Plain-text keys must be at least 16 characters and cannot
+contain commas (the separator); a hashed entry cannot be checked, so make sure it hashes a
+strong random key like the one above. Tenant names are lowercase letters, digits, `-` and `_`,
+and a malformed value stops the server at startup.
 Without `CITERAG_API_KEYS` the API is open, as before. For now all tenants share one index;
 per-tenant collections are on the way (#62).
 
