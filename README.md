@@ -73,6 +73,7 @@ citerag ask "Summarise the refund policy"   # streams the answer; --no-stream wa
 citerag list                   # show indexed documents and their ids
 citerag delete DOC_ID          # remove a document
 citerag eval qa.jsonl          # score retrieval on labelled questions (see Evaluation)
+citerag keygen acme            # make an API key and its CITERAG_API_KEYS entry
 citerag serve                  # start the API on :8000
 ```
 
@@ -99,6 +100,17 @@ Set `CITERAG_API_KEYS` to require an API key on every endpoint except `/health` 
 OpenAPI docs. Each entry is `tenant:key`, separated by commas or newlines, and a tenant may
 have several keys for rotation. To keep the secret itself out of the configuration, give the
 key's SHA-256 instead, as `tenant:sha256:<hex>`:
+
+`citerag keygen [TENANT]` (tenant defaults to `default`) makes a strong random key and prints
+it with the hashed entry to add:
+
+```console
+$ citerag keygen acme
+key:    <give this to the client>
+entry:  acme:sha256:<hex>
+```
+
+Or, without citerag installed:
 
 ```bash
 KEY=$(python -c "import secrets; print(secrets.token_urlsafe(32))")

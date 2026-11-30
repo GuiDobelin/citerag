@@ -1,10 +1,12 @@
 import json
+import secrets
 from pathlib import Path
 from typing import cast
 
 import httpx
 import typer
 
+from citerag.auth import DEFAULT_TENANT, hash_key, validate_tenant
 from citerag.evaluation import DatasetError, EvalReport, evaluate, load_dataset
 from citerag.llm import GenerationError
 from citerag.models import Answer, Citation, Done, RetrievalMode, TextDelta
@@ -277,6 +279,23 @@ def eval_command(
     _print_eval_table(reports)
     if details:
         _print_eval_details(reports)
+
+
+@app.command()
+def keygen(
+    tenant: str = typer.Argument(DEFAULT_TENANT, help="Tenant the key belongs to."),
+):
+    """Generate an API key and its CITERAG_API_KEYS entry.
+
+    Give the key to the client and add the entry to CITERAG_API_KEYS.
+    The entry holds only the key's SHA-256; the key itself is not stored anywhere."""
+    try:
+        validate_tenant(tenant)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc), param_hint="TENANT") from None
+    key = secrets.token_urlsafe(32)
+    typer.echo(f"key:    {key}")
+    typer.echo(f"entry:  {tenant}:{hash_key(key)}")
 
 
 @app.command()
