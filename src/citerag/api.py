@@ -6,11 +6,22 @@ from contextlib import asynccontextmanager
 from functools import lru_cache
 from itertools import chain
 
-from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    FastAPI,
+    File,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+)
 from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
 from citerag import __version__
+from citerag.auth import DEFAULT_TENANT, KeyRing
 from citerag.config import Settings
 from citerag.fetch import BlockedURLError, ResponseTooLargeError, URLFetchError
 from citerag.jobs import Job, JobKind, JobManager, JobManagerClosedError, JobStatus, QueueFullError
@@ -137,6 +148,35 @@ def get_settings() -> Settings:
 
 
 @lru_cache
+def get_keyring() -> KeyRing:
+    return KeyRing.parse(get_settings().api_keys.get_secret_value())
+
+
+bearer_scheme = HTTPBearer(auto_error=False, description="`Authorization: Bearer <key>`.")
+api_key_scheme = APIKeyHeader(
+    name="X-API-Key", auto_error=False, description="The key in an `X-API-Key` header."
+)
+
+
+def get_tenant(
+    bearer: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    api_key: str | None = Depends(api_key_scheme),
+    keyring: KeyRing = Depends(get_keyring),
+) -> str:
+    """The tenant of the request's API key, or the default tenant when no keys are
+    configured. A Bearer token takes precedence over `X-API-Key`."""
+    if not keyring.enabled:
+        return DEFAULT_TENANT
+    key = bearer.credentials if bearer is not None else api_key
+    if not key:
+        raise HTTPException(401, "Missing API key.", headers={"WWW-Authenticate": "Bearer"})
+    tenant = keyring.tenant_for(key)
+    if tenant is None:
+        raise HTTPException(401, "Invalid API key.", headers={"WWW-Authenticate": "Bearer"})
+    return tenant
+
+
+@lru_cache
 def get_rag() -> RAG:
     return RAG.from_settings(get_settings())
 
@@ -169,6 +209,11 @@ def close_job_manager() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # Parse the API keys now, so a malformed CITERAG_API_KEYS stops the server at startup
+    # instead of failing every request.
+    keyring = app.dependency_overrides.get(get_keyring, get_keyring)()
+    if not keyring.enabled:
+        logger.info("CITERAG_API_KEYS is not set: the API does not require authentication.")
     yield
     close_job_manager()
 
@@ -215,14 +260,20 @@ def create_app() -> FastAPI:
     def health() -> dict:
         return {"status": "ok", "version": __version__}
 
-    @app.get("/jobs", response_model=list[Job])
+    # Every route below needs an API key when CITERAG_API_KEYS is set; /health stays open.
+    api = APIRouter(
+        dependencies=[Depends(get_tenant)],
+        responses={401: _error("Missing or invalid API key.")},
+    )
+
+    @api.get("/jobs", response_model=list[Job])
     def list_jobs(
         status: JobStatus | None = None,
         job_manager: JobManager = Depends(get_job_manager),
     ) -> list[Job]:
         return job_manager.list(status)
 
-    @app.get("/jobs/{job_id}", response_model=Job, responses={404: _error("Unknown job.")})
+    @api.get("/jobs/{job_id}", response_model=Job, responses={404: _error("Unknown job.")})
     def get_job(job_id: str, job_manager: JobManager = Depends(get_job_manager)) -> Job:
         """The status of an ingestion job. Finished jobs are kept for `CITERAG_JOB_TTL`
         seconds and only in the memory of the server process that accepted them."""
@@ -231,7 +282,7 @@ def create_app() -> FastAPI:
             raise HTTPException(404, "Job not found or expired.")
         return job
 
-    @app.post("/documents", response_model=DocumentInfo, status_code=201, responses=JOB_RESPONSES)
+    @api.post("/documents", response_model=DocumentInfo, status_code=201, responses=JOB_RESPONSES)
     def upload(
         request: Request,
         file: UploadFile = File(...),
@@ -256,7 +307,7 @@ def create_app() -> FastAPI:
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 
-    @app.post(
+    @api.post(
         "/documents/url",
         response_model=DocumentInfo,
         status_code=201,
@@ -302,23 +353,23 @@ def create_app() -> FastAPI:
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 
-    @app.get("/documents", response_model=list[DocumentInfo])
+    @api.get("/documents", response_model=list[DocumentInfo])
     def list_documents(rag: RAG = Depends(get_rag)) -> list[DocumentInfo]:
         return rag.documents()
 
-    @app.delete("/documents/{doc_id}", status_code=204)
+    @api.delete("/documents/{doc_id}", status_code=204)
     def delete_document(doc_id: str, rag: RAG = Depends(get_rag)) -> None:
         if not rag.delete(doc_id):
             raise HTTPException(404, "Document not found.")
 
-    @app.post("/query", response_model=Answer)
+    @api.post("/query", response_model=Answer)
     def query(body: QueryRequest, rag: RAG = Depends(get_rag)) -> Answer:
         try:
             return rag.ask(body.question, body.top_k, body.doc_ids, body.mode)
         except GenerationError as exc:
             raise HTTPException(502, str(exc)) from exc
 
-    @app.post(
+    @api.post(
         "/query/stream",
         response_class=StreamingResponse,
         description=STREAM_DESCRIPTION,
@@ -338,6 +389,7 @@ def create_app() -> FastAPI:
             sse_events(chain(first, events)), media_type="text/event-stream", headers=SSE_HEADERS
         )
 
+    app.include_router(api)
     return app
 
 

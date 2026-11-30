@@ -5,7 +5,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from citerag.api import create_app, get_job_manager, get_rag
+from citerag.api import create_app, get_job_manager, get_keyring, get_rag
+from citerag.auth import KeyRing
 from citerag.embeddings import HashEmbedder
 from citerag.fetch import Fetcher
 from citerag.jobs import JobManager
@@ -115,4 +116,6 @@ def client(rag, job_manager):
     app = create_app()
     app.dependency_overrides[get_rag] = lambda: rag
     app.dependency_overrides[get_job_manager] = lambda: job_manager
+    # Authentication off, whatever CITERAG_API_KEYS says in the environment running the tests.
+    app.dependency_overrides[get_keyring] = lambda: KeyRing()
     return TestClient(app)

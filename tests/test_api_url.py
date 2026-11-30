@@ -86,7 +86,17 @@ def test_ingest_url_validates_the_body(client, rag, body):
 
 def test_openapi_documents_the_endpoint_and_its_errors(client):
     operation = client.get("/openapi.json").json()["paths"]["/documents/url"]["post"]
-    assert set(operation["responses"]) == {"201", "202", "400", "413", "415", "422", "502", "503"}
+    assert set(operation["responses"]) == {
+        "201",
+        "202",
+        "400",
+        "401",
+        "413",
+        "415",
+        "422",
+        "502",
+        "503",
+    }
     assert operation["responses"]["201"]["content"]["application/json"]["schema"] == {
         "$ref": "#/components/schemas/DocumentInfo"
     }
