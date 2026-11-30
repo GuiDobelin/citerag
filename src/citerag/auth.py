@@ -61,7 +61,10 @@ class KeyRing:
             tenant, key = tenant.strip(), key.strip()
             where = f"CITERAG_API_KEYS entry {position}"
             if not sep or not key:
-                raise APIKeyConfigError(f"{where}: expected 'tenant:key'.")
+                raise APIKeyConfigError(
+                    f"{where}: expected 'tenant:key' (entries are separated by commas or "
+                    "newlines, so a plain-text key cannot contain a comma)."
+                )
             try:
                 validate_tenant(tenant)
             except ValueError as exc:
@@ -73,6 +76,7 @@ class KeyRing:
                         f"{where}: a hashed key must be 'sha256:' and 64 hex digits."
                     )
                 digest = bytes.fromhex(hex_digest)
+            # The length of a hashed key cannot be checked; only plain keys are.
             elif len(key) < MIN_KEY_LENGTH:
                 raise APIKeyConfigError(
                     f"{where}: keys must be at least {MIN_KEY_LENGTH} characters long."

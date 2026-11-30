@@ -210,10 +210,11 @@ def close_job_manager() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Parse the API keys now, so a malformed CITERAG_API_KEYS stops the server at startup
-    # instead of failing every request.
+    # instead of failing every request. The open-API notice is a warning because uvicorn
+    # does not configure application loggers, so INFO would never be shown.
     keyring = app.dependency_overrides.get(get_keyring, get_keyring)()
     if not keyring.enabled:
-        logger.info("CITERAG_API_KEYS is not set: the API does not require authentication.")
+        logger.warning("CITERAG_API_KEYS is not set: the API does not require authentication.")
     yield
     close_job_manager()
 

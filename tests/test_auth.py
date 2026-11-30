@@ -44,6 +44,7 @@ def test_empty_spec_disables_authentication():
     "spec, message",
     [
         ("no-colon-here-0123456789", "expected 'tenant:key'"),
+        (f"acme:{ACME_KEY[:18]},{ACME_KEY[18:]}", "cannot contain a comma"),
         ("acme:", "expected 'tenant:key'"),
         (f"Acme:{ACME_KEY}", "Invalid tenant name"),
         (f"../etc:{ACME_KEY}", "Invalid tenant name"),
@@ -71,7 +72,7 @@ def test_same_key_twice_for_one_tenant_is_allowed():
     assert KeyRing.parse(f"acme:{ACME_KEY},acme:{hash_key(ACME_KEY)}").tenants == {"acme"}
 
 
-@pytest.mark.parametrize("name", ["default", "a", "team-1", "team_2", "x" * 63])
+@pytest.mark.parametrize("name", [DEFAULT_TENANT, "a", "team-1", "team_2", "x" * 63])
 def test_valid_tenant_names(name):
     assert validate_tenant(name) == name
 
@@ -174,11 +175,8 @@ def test_openapi_lists_both_security_schemes(secured):
     spec = secured.get("/openapi.json").json()
     schemes = spec["components"]["securitySchemes"]
     assert schemes["HTTPBearer"]["scheme"] == "bearer"
-    assert schemes["APIKeyHeader"] == {
-        **schemes["APIKeyHeader"],
-        "in": "header",
-        "name": "X-API-Key",
-    }
+    assert schemes["APIKeyHeader"]["in"] == "header"
+    assert schemes["APIKeyHeader"]["name"] == "X-API-Key"
     assert "401" in spec["paths"]["/query"]["post"]["responses"]
     assert "security" not in spec["paths"]["/health"]["get"]
 
@@ -197,12 +195,8 @@ def test_startup_logs_when_authentication_is_off(monkeypatch, caplog):
     monkeypatch.setattr("citerag.api.get_settings", lambda: Settings(api_keys=""))
     get_keyring.cache_clear()
     try:
-        with caplog.at_level(logging.INFO, logger="citerag.api"), TestClient(create_app()):
+        with caplog.at_level(logging.WARNING, logger="citerag.api"), TestClient(create_app()):
             pass
     finally:
         get_keyring.cache_clear()
     assert "does not require authentication" in caplog.text
-
-
-def test_default_tenant_name_is_valid():
-    assert validate_tenant(DEFAULT_TENANT) == "default"
