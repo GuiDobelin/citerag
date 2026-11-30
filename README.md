@@ -93,6 +93,24 @@ passages back verbatim, with no LLM involved.
 | `POST`   | `/query/stream`       | Same body as `/query`; streams Server-Sent Events.   |
 | `GET`    | `/health`             | Liveness check.                                      |
 
+### Authentication
+
+Set `CITERAG_API_KEYS` to require an API key on every endpoint except `/health` and the
+OpenAPI docs. Each entry is `tenant:key`, separated by commas or newlines, and a tenant may
+have several keys for rotation. To keep the secret itself out of the configuration, give the
+key's SHA-256 instead, as `tenant:sha256:<hex>`:
+
+```bash
+KEY=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
+export CITERAG_API_KEYS="acme:sha256:$(printf %s "$KEY" | sha256sum | cut -d' ' -f1)"
+curl -H "Authorization: Bearer $KEY" http://localhost:8000/documents   # or -H "X-API-Key: $KEY"
+```
+
+A missing or wrong key gets `401`. Keys must be at least 16 characters, tenant names are
+lowercase letters, digits, `-` and `_`, and a malformed value stops the server at startup.
+Without `CITERAG_API_KEYS` the API is open, as before. For now all tenants share one index;
+per-tenant collections are on the way (#62).
+
 Both query endpoints accept an optional `mode` field: `vector`, `keyword`, or `hybrid`.
 When omitted, the configured `CITERAG_RETRIEVAL_MODE` is used. The CLI supports the same
 per-question override with `citerag ask "your question" --mode keyword`.
@@ -289,6 +307,7 @@ All settings are environment variables (or entries in `.env`).
 | `CITERAG_RERANK_MODEL`     | `Xenova/ms-marco-MiniLM-L-6-v2` | Any [fastembed reranker][rerankers]. Use `jinaai/jina-reranker-v2-base-multilingual` for non-English documents. |
 | `CITERAG_RERANK_CANDIDATES` | `20`                    | Chunks the reranker rescores (at least `top_k`). |
 | `CITERAG_MAX_UPLOAD_MB`    | `25`                     | Size limit for uploads and downloaded URLs.      |
+| `CITERAG_API_KEYS`         |                          | `tenant:key` entries; empty means no authentication. See [Authentication](#authentication). |
 | `CITERAG_ALLOW_PRIVATE_URLS` | `false`                | Allow URLs on private or internal addresses.     |
 | `CITERAG_URL_TIMEOUT`      | `10`                     | Seconds allowed to download a URL, redirects included. |
 | `CITERAG_JOB_WORKERS`      | `2`                      | Background ingestion jobs that run at the same time. |
