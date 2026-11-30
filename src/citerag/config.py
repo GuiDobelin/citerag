@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from citerag.models import RetrievalMode
@@ -41,6 +41,9 @@ class Settings(BaseSettings):
 
     # API
     max_upload_mb: int = 25
+    # `tenant:key` entries separated by commas or newlines; keys in plain text or as
+    # `sha256:<hex>`. Empty means no authentication, with everything in the default tenant.
+    api_keys: SecretStr = SecretStr("")
 
     # URL ingestion. Private, loopback and link-local addresses are refused unless allowed.
     allow_private_urls: bool = False
