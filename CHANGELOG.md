@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-30
+
+### Added
+
+- Retrieval evaluation harness. `citerag.evaluation` loads a JSONL dataset of labelled questions
+  (relevance by `source`, with optional `page` and `contains`), and computes recall@k, MRR@k
+  and hit rate per question and on average with `evaluate()` (#52, #56).
+- `ndcg_at_k` metric (binary relevance) in the evaluation report (#55, #57).
+- `citerag eval DATASET` command: scores retrieval with `--mode vector|keyword|hybrid|all`,
+  `--k` (defaults to `CITERAG_TOP_K`), `--details` per question and `--json` output, warns about
+  sources that are not indexed, and notes when a reranker is active (#53, #58, #59).
+- "Evaluation" section in the README: dataset format, metrics, exit codes and sample output (#59).
+
 ## [0.5.0] - 2026-11-23
 
 ### Added
@@ -111,7 +124,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   files and answer questions with verifiable citations, using Claude or an offline extractive
   generator, with an in-process vector store or Qdrant.
 
-[Unreleased]: https://github.com/GuiDobelin/citerag/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/GuiDobelin/citerag/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/GuiDobelin/citerag/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/GuiDobelin/citerag/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/GuiDobelin/citerag/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/GuiDobelin/citerag/compare/v0.2.0...v0.3.0

@@ -415,7 +415,7 @@ line, with its line number in the message.
 - [x] Optional cross-encoder reranking
 - [x] Streaming answers (SSE)
 - [ ] API keys and per-tenant collections
-- [ ] Evaluation harness for retrieval quality
+- [x] Evaluation harness for retrieval quality
 - [x] DOCX loader
 - [x] Ingest web pages by URL
 
