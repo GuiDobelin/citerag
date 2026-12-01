@@ -29,6 +29,7 @@ from citerag.llm import GenerationError
 from citerag.loaders import UnsupportedFileError
 from citerag.models import Answer, DocumentInfo, Done, RetrievalMode, StreamEvent
 from citerag.pipeline import RAG
+from citerag.tenants import RAGRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -176,9 +177,26 @@ def get_tenant(
     return tenant
 
 
-@lru_cache
-def get_rag() -> RAG:
-    return RAG.from_settings(get_settings())
+_registry: RAGRegistry | None = None
+# Locked rather than `lru_cache`d, like the job manager below: two registries built by racing
+# first requests would load the models twice and could hand out two RAGs for one index.
+_registry_lock = threading.Lock()
+
+
+def get_registry() -> RAGRegistry:
+    """The process-wide registry of per-tenant RAGs, created on first use."""
+    global _registry
+    with _registry_lock:
+        if _registry is None:
+            _registry = RAGRegistry.from_settings(get_settings())
+        return _registry
+
+
+def get_rag(
+    tenant: str = Depends(get_tenant), registry: RAGRegistry = Depends(get_registry)
+) -> RAG:
+    """The RAG over the calling tenant's own index."""
+    return registry.get(tenant)
 
 
 _job_manager: JobManager | None = None
