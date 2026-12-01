@@ -1,4 +1,5 @@
 import hashlib
+import re
 
 from typer.testing import CliRunner
 
@@ -33,7 +34,7 @@ def test_two_runs_give_different_keys():
 def test_key_is_long_and_url_safe():
     key, _ = _keygen()
     assert len(key) >= 43
-    assert all(c.isalnum() or c in "-_" for c in key)
+    assert re.fullmatch(r"[A-Za-z0-9_-]+", key)
 
 
 def test_custom_tenant():

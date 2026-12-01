@@ -99,10 +99,8 @@ passages back verbatim, with no LLM involved.
 Set `CITERAG_API_KEYS` to require an API key on every endpoint except `/health` and the
 OpenAPI docs. Each entry is `tenant:key`, separated by commas or newlines, and a tenant may
 have several keys for rotation. To keep the secret itself out of the configuration, give the
-key's SHA-256 instead, as `tenant:sha256:<hex>`:
-
-`citerag keygen [TENANT]` (tenant defaults to `default`) makes a strong random key and prints
-it with the hashed entry to add:
+key's SHA-256 instead, as `tenant:sha256:<hex>`. `citerag keygen [TENANT]` (tenant defaults to
+`default`) makes a strong random key and prints it with that hashed entry:
 
 ```console
 $ citerag keygen acme
@@ -110,13 +108,19 @@ key:    <give this to the client>
 entry:  acme:sha256:<hex>
 ```
 
-Or, without citerag installed:
+Add the entry to the server's configuration and send the key with each request:
+
+```bash
+export CITERAG_API_KEYS="acme:sha256:<hex>"   # the entry printed by keygen
+curl -H "Authorization: Bearer <key>" http://localhost:8000/documents   # or -H "X-API-Key: <key>"
+```
+
+Without citerag installed, the same in Python:
 
 ```bash
 KEY=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
 HASH=$(python -c "import hashlib, sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest())" "$KEY")
-export CITERAG_API_KEYS="acme:sha256:$HASH"
-curl -H "Authorization: Bearer $KEY" http://localhost:8000/documents   # or -H "X-API-Key: $KEY"
+echo "key: $KEY  entry: acme:sha256:$HASH"
 ```
 
 A missing or wrong key gets `401`. Plain-text keys must be at least 16 characters and cannot
