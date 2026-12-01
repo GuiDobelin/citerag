@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from typing import get_args
 
 from citerag import loaders
+from citerag.auth import DEFAULT_TENANT, validate_tenant
 from citerag.bm25 import BM25Index
 from citerag.chunking import split_text
 from citerag.config import Settings
@@ -20,6 +21,25 @@ RETRIEVAL_MODES: tuple[RetrievalMode, ...] = get_args(RetrievalMode)
 # In hybrid mode each retriever returns this many times `k` candidates before fusion, so a
 # chunk ranked just below `k` by both retrievers can still win.
 CANDIDATE_FACTOR = 4
+
+
+def store_for(settings: Settings, tenant: str, dim: int) -> VectorStore:
+    """The vector store that holds `tenant`'s documents.
+
+    The default tenant uses `CITERAG_DATA_DIR` and `CITERAG_QDRANT_COLLECTION` themselves, so
+    an index created before tenants existed stays where it is. Other tenants get
+    `<data_dir>/tenants/<tenant>` and the collection `<collection>__<tenant>`.
+    """
+    validate_tenant(tenant)
+    default = tenant == DEFAULT_TENANT
+    if settings.store == "qdrant":
+        collection = settings.qdrant_collection
+        return QdrantStore(
+            settings.qdrant_url or ":memory:",
+            collection if default else f"{collection}__{tenant}",
+            dim,
+        )
+    return MemoryStore(settings.data_dir if default else settings.data_dir / "tenants" / tenant)
 
 
 class RAG:
@@ -70,17 +90,13 @@ class RAG:
         self._keyword_index: BM25Index | None = None
 
     @classmethod
-    def from_settings(cls, settings: Settings | None = None) -> "RAG":
+    def from_settings(cls, settings: Settings | None = None, tenant: str = DEFAULT_TENANT) -> "RAG":
+        """Build a RAG over `tenant`'s index (see `store_for`) from `settings`."""
         s = settings or Settings()
         embedder: Embedder = (
             HashEmbedder() if s.embedder == "hash" else FastEmbedEmbedder(s.embedding_model)
         )
-        if s.store == "qdrant":
-            store: VectorStore = QdrantStore(
-                s.qdrant_url or ":memory:", s.qdrant_collection, embedder.dim
-            )
-        else:
-            store = MemoryStore(s.data_dir)
+        store = store_for(s, tenant, embedder.dim)
         generator: Generator = (
             ExtractiveGenerator()
             if s.generator == "extractive"
@@ -104,6 +120,26 @@ class RAG:
             reranker=reranker,
             rerank_candidates=s.rerank_candidates,
             fetcher=fetcher,
+        )
+
+    def with_store(self, store: VectorStore) -> "RAG":
+        """A RAG with the same models and settings over another store, e.g. another tenant's.
+
+        The embedder, generator, reranker and fetcher are shared, not copied, so models are
+        loaded once however many stores there are.
+        """
+        return RAG(
+            self.embedder,
+            store,
+            self.generator,
+            self.chunk_size,
+            self.chunk_overlap,
+            self.top_k,
+            retrieval_mode=self.retrieval_mode,
+            rrf_k=self.rrf_k,
+            reranker=self.reranker,
+            rerank_candidates=self.rerank_candidates,
+            fetcher=self.fetcher,
         )
 
     def ingest(self, filename: str, data: bytes) -> DocumentInfo:
