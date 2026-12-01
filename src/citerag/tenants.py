@@ -24,16 +24,17 @@ class RAGRegistry:
     @classmethod
     def from_settings(cls, settings: Settings | None = None) -> "RAGRegistry":
         """A registry whose tenants share the embedder, generator, reranker and fetcher built
-        from `settings` the first time any tenant is used; only the store differs."""
+        from `settings` the first time any tenant is used; only the store differs. The models
+        are kept even if that tenant's store fails to open, so a retry does not reload them."""
         s = settings or Settings()
-        template: RAG | None = None
+        models: RAG | None = None
 
         def build(tenant: str) -> RAG:
-            nonlocal template
-            if template is None:
-                template = RAG.from_settings(s, tenant)
-                return template
-            return template.with_store(store_for(s, tenant, template.embedder.dim))
+            # Called under the registry's lock, so the models are loaded once.
+            nonlocal models
+            if models is None:
+                models = RAG.models_from_settings(s)
+            return models.with_store(store_for(s, tenant, models.embedder.dim))
 
         return cls(build)
 
