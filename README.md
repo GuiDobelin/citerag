@@ -123,8 +123,17 @@ A missing or wrong key gets `401`. Plain-text keys must be at least 16 character
 contain commas (the separator); a hashed entry cannot be checked, so make sure it hashes a
 strong random key like the one above. Tenant names are lowercase letters, digits, `-` and `_`,
 and a malformed value stops the server at startup.
-Without `CITERAG_API_KEYS` the API is open, as before. For now all tenants share one index;
-per-tenant collections are on the way (#62).
+Without `CITERAG_API_KEYS` the API is open, as before, and everything goes to the `default`
+tenant.
+
+Each tenant has its own index: documents uploaded with one tenant's key cannot be listed,
+retrieved, cited or deleted with another's. The `default` tenant keeps `CITERAG_DATA_DIR` and
+`CITERAG_QDRANT_COLLECTION` as they are, so an existing index needs no migration; any other
+tenant uses `CITERAG_DATA_DIR/tenants/<tenant>` or the Qdrant collection
+`<CITERAG_QDRANT_COLLECTION>__<tenant>`, created on its first request. All tenants share the
+same embedding model, reranker and Claude client, so adding one costs no extra memory for
+models. Background jobs ingest into the caller's index, but `GET /jobs` still lists every
+tenant's jobs until #63.
 
 Both query endpoints accept an optional `mode` field: `vector`, `keyword`, or `hybrid`.
 When omitted, the configured `CITERAG_RETRIEVAL_MODE` is used. The CLI supports the same
@@ -311,8 +320,9 @@ All settings are environment variables (or entries in `.env`).
 | `CITERAG_EMBEDDER`         | `fastembed`              | `fastembed` (local) or `hash` (tests only).      |
 | `CITERAG_EMBEDDING_MODEL`  | `BAAI/bge-small-en-v1.5` | Any [fastembed model][models]. For non-English documents, pick a multilingual one. |
 | `CITERAG_STORE`            | `memory`                 | `memory` (file-backed) or `qdrant`.              |
-| `CITERAG_DATA_DIR`         | `./data`                 | Where the `memory` store persists.               |
+| `CITERAG_DATA_DIR`         | `./data`                 | Where the `memory` store persists (other tenants in `tenants/<tenant>`). |
 | `CITERAG_QDRANT_URL`       |                          | e.g. `http://qdrant:6333`.                       |
+| `CITERAG_QDRANT_COLLECTION` | `citerag`               | Collection of the `default` tenant; others use `<name>__<tenant>`. |
 | `CITERAG_CHUNK_SIZE`       | `1000`                   | Characters per chunk.                            |
 | `CITERAG_CHUNK_OVERLAP`    | `150`                    | Overlap between chunks.                          |
 | `CITERAG_TOP_K`            | `5`                      | Chunks retrieved per question.                   |
