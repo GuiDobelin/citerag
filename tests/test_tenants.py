@@ -100,11 +100,41 @@ def test_default_tenant_keeps_the_existing_index(tmp_path):
 
 
 def test_memory_store_paths(tmp_path):
-    s = settings(tmp_path)
-    store = store_for(s, "acme", 8)
-    assert isinstance(store, MemoryStore)
-    assert store._path == tmp_path / "tenants" / "acme"
-    assert store_for(s, "default", 8)._path == tmp_path
+    registry = RAGRegistry.from_settings(settings(tmp_path))
+    registry.get("default").ingest("lisbon.txt", LISBON.encode())
+    registry.get("acme").ingest("berlin.txt", BERLIN.encode())
+    assert (tmp_path / "chunks.json").exists()
+    assert (tmp_path / "tenants" / "acme" / "chunks.json").exists()
+
+
+def test_store_failure_does_not_reload_the_models(tmp_path, counting_embedder, monkeypatch):
+    registry = RAGRegistry.from_settings(settings(tmp_path))
+    real = pipeline.MemoryStore
+
+    def unreachable(path=None):
+        if path is not None:
+            raise ConnectionError("store down")
+        return real()
+
+    monkeypatch.setattr(pipeline, "MemoryStore", unreachable)
+    for _ in range(3):
+        with pytest.raises(ConnectionError):
+            registry.get("acme")
+    assert registry.tenants() == []
+    monkeypatch.setattr(pipeline, "MemoryStore", real)
+    assert registry.get("acme").documents() == []
+    assert counting_embedder.created == 1
+
+
+def test_with_store_keeps_settings_and_has_its_own_keyword_index(tmp_path):
+    base = RAG.from_settings(settings(tmp_path, top_k=2, retrieval_mode="keyword", rrf_k=7))
+    base.ingest("lisbon.txt", LISBON.encode())
+    base.retrieve("Lisbon")  # builds base's keyword index
+    other = base.with_store(MemoryStore())
+    assert (other.top_k, other.retrieval_mode, other.rrf_k) == (2, "keyword", 7)
+    assert other.retrieve("Lisbon") == []
+    assert other._lock is not base._lock
+    assert len(base.retrieve("Lisbon")) == 1
 
 
 def test_tenant_index_persists_across_registries(tmp_path):
@@ -185,17 +215,7 @@ def test_background_upload_goes_to_the_callers_index(tenants):
     response = tenants.post("/documents?wait=false", files=files, headers=ACME)
     assert response.status_code == 202
     job_id = response.json()["id"]
-    job = poll(_Authed(tenants, ACME), job_id)
+    job = poll(TestClient(tenants.app, headers=ACME), job_id)
     assert job["status"] == "succeeded"
     assert len(tenants.get("/documents", headers=ACME).json()) == 1
     assert tenants.get("/documents", headers=GLOBEX).json() == []
-
-
-class _Authed:
-    """Wraps a client so `poll` sends the API key."""
-
-    def __init__(self, client, headers: dict) -> None:
-        self._client, self._headers = client, headers
-
-    def get(self, url: str):
-        return self._client.get(url, headers=self._headers)

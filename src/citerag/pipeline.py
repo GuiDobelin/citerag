@@ -1,3 +1,4 @@
+import copy
 import hashlib
 import threading
 from collections.abc import Iterator
@@ -93,10 +94,20 @@ class RAG:
     def from_settings(cls, settings: Settings | None = None, tenant: str = DEFAULT_TENANT) -> "RAG":
         """Build a RAG over `tenant`'s index (see `store_for`) from `settings`."""
         s = settings or Settings()
+        models = cls.models_from_settings(s)
+        return models.with_store(store_for(s, tenant, models.embedder.dim))
+
+    @classmethod
+    def models_from_settings(cls, settings: Settings) -> "RAG":
+        """The models and retrieval settings from `settings` over an empty, unsaved store.
+
+        Point it at a real index with `with_store`. Kept apart from opening a store so that a
+        store that fails to open (an unreachable Qdrant) does not cost a reload of the models.
+        """
+        s = settings
         embedder: Embedder = (
             HashEmbedder() if s.embedder == "hash" else FastEmbedEmbedder(s.embedding_model)
         )
-        store = store_for(s, tenant, embedder.dim)
         generator: Generator = (
             ExtractiveGenerator()
             if s.generator == "extractive"
@@ -110,7 +121,7 @@ class RAG:
         )
         return cls(
             embedder,
-            store,
+            MemoryStore(),
             generator,
             s.chunk_size,
             s.chunk_overlap,
@@ -126,21 +137,14 @@ class RAG:
         """A RAG with the same models and settings over another store, e.g. another tenant's.
 
         The embedder, generator, reranker and fetcher are shared, not copied, so models are
-        loaded once however many stores there are.
+        loaded once however many stores there are. The keyword index and its lock are the
+        store's own.
         """
-        return RAG(
-            self.embedder,
-            store,
-            self.generator,
-            self.chunk_size,
-            self.chunk_overlap,
-            self.top_k,
-            retrieval_mode=self.retrieval_mode,
-            rrf_k=self.rrf_k,
-            reranker=self.reranker,
-            rerank_candidates=self.rerank_candidates,
-            fetcher=self.fetcher,
-        )
+        rag = copy.copy(self)
+        rag.store = store
+        rag._lock = threading.RLock()
+        rag._keyword_index = None
+        return rag
 
     def ingest(self, filename: str, data: bytes) -> DocumentInfo:
         """Index a file. Re-ingesting identical content replaces the previous copy."""
