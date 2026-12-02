@@ -482,6 +482,9 @@ Small, standalone tools built alongside citerag:
   headings, lists, links, code and tables.
 - [pdf2chunks](https://github.com/GuiDobelin/pdf2chunks): turn PDFs into JSONL chunks with page
   numbers and metadata, removing running headers, footers and hyphenation before chunking.
+- [pii-redact](https://github.com/GuiDobelin/pii-redact): redact emails, phones, IBANs, cards
+  and EN/PT/ES/DE national IDs with check-digit validation, as labels, masks or keyed
+  pseudonyms, before text is ingested.
 
 ## Development
 
