@@ -9,6 +9,7 @@ from citerag.api import create_app, get_job_manager, get_keyring, get_registry
 from citerag.auth import KeyRing
 from citerag.config import Settings
 from citerag.embeddings import HashEmbedder
+from citerag.fetch import FetchedDocument
 from citerag.pipeline import RAG, store_for
 from citerag.store import MemoryStore
 from citerag.tenants import RAGRegistry
@@ -219,3 +220,72 @@ def test_background_upload_goes_to_the_callers_index(tenants):
     assert job["status"] == "succeeded"
     assert len(tenants.get("/documents", headers=ACME).json()) == 1
     assert tenants.get("/documents", headers=GLOBEX).json() == []
+
+
+def submit_upload(client, text: str, headers: dict) -> str:
+    files = {"file": ("doc.txt", text.encode(), "text/plain")}
+    response = client.post("/documents?wait=false", files=files, headers=headers)
+    assert response.status_code == 202, response.text
+    return response.json()["id"]
+
+
+def test_tenants_only_list_their_own_jobs(tenants):
+    acme_job = submit_upload(tenants, LISBON, ACME)
+    globex_job = submit_upload(tenants, BERLIN, GLOBEX)
+    poll(TestClient(tenants.app, headers=ACME), acme_job)
+    poll(TestClient(tenants.app, headers=GLOBEX), globex_job)
+
+    assert [j["id"] for j in tenants.get("/jobs", headers=ACME).json()] == [acme_job]
+    assert [j["id"] for j in tenants.get("/jobs", headers=GLOBEX).json()] == [globex_job]
+    succeeded = tenants.get("/jobs", params={"status": "succeeded"}, headers=GLOBEX).json()
+    assert [j["id"] for j in succeeded] == [globex_job]
+
+
+def test_another_tenants_job_is_not_found(tenants):
+    job_id = submit_upload(tenants, LISBON, ACME)
+    poll(TestClient(tenants.app, headers=ACME), job_id)
+
+    other = tenants.get(f"/jobs/{job_id}", headers=GLOBEX)
+    unknown = tenants.get("/jobs/0123456789abcdef0123456789abcdef", headers=GLOBEX)
+    # Same status and body as an unknown id, so ids cannot be probed.
+    assert other.status_code == unknown.status_code == 404
+    assert other.json() == unknown.json()
+    assert tenants.get(f"/jobs/{job_id}", headers=ACME).status_code == 200
+
+
+def test_background_url_goes_to_the_callers_index_and_jobs(tenants, monkeypatch):
+    # Tenants share one fetcher, so faking it for acme fakes it for everyone.
+    fetcher = tenants.app.dependency_overrides[get_registry]().get("acme").fetcher
+    monkeypatch.setattr(fetcher, "validate", lambda url: None)
+    monkeypatch.setattr(
+        fetcher,
+        "fetch",
+        lambda url: FetchedDocument(url=url, filename="page.txt", data=LISBON.encode()),
+    )
+
+    response = tenants.post(
+        "/documents/url", json={"url": "https://example.com/page", "wait": False}, headers=ACME
+    )
+    assert response.status_code == 202, response.text
+    job = poll(TestClient(tenants.app, headers=ACME), response.json()["id"])
+
+    assert job["status"] == "succeeded"
+    assert [d["source"] for d in tenants.get("/documents", headers=ACME).json()] == [
+        "https://example.com/page"
+    ]
+    assert tenants.get("/documents", headers=GLOBEX).json() == []
+    assert tenants.get("/jobs", headers=GLOBEX).json() == []
+
+
+def test_without_api_keys_jobs_belong_to_the_default_tenant(rag, job_manager):
+    app = create_app()
+    app.dependency_overrides[get_registry] = lambda: RAGRegistry(lambda tenant: rag)
+    app.dependency_overrides[get_job_manager] = lambda: job_manager
+    app.dependency_overrides[get_keyring] = lambda: KeyRing()
+    client = TestClient(app)
+
+    job_id = submit_upload(client, LISBON, {})
+    poll(client, job_id)
+
+    assert [j["id"] for j in client.get("/jobs").json()] == [job_id]
+    assert job_manager.list(tenant="default")[0].id == job_id
