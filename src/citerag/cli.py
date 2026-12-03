@@ -24,19 +24,24 @@ def main(
         DEFAULT_TENANT,
         "--tenant",
         envvar="CITERAG_TENANT",
-        help="Tenant whose index ingest, ask, list, delete and eval work on.",
+        help="Tenant whose index ingest, ask, list, delete and eval work on, and the "
+        "default tenant of keygen.",
     ),
 ):
-    try:
-        validate_tenant(tenant)
-    except ValueError as exc:
-        raise typer.BadParameter(str(exc), param_hint="'--tenant'") from None
+    # Validated by the commands that use it, so a bad CITERAG_TENANT doesn't stop `serve`.
     ctx.obj = tenant
+
+
+def _valid_tenant(name: str, param_hint: str) -> str:
+    try:
+        return validate_tenant(name)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc), param_hint=param_hint) from None
 
 
 def _rag(ctx: typer.Context) -> RAG:
     """The RAG over the index of the tenant chosen with `--tenant`."""
-    return RAG.from_settings(tenant=ctx.find_root().obj or DEFAULT_TENANT)
+    return RAG.from_settings(tenant=_valid_tenant(ctx.obj, "'--tenant'"))
 
 
 def _is_url(arg: str) -> bool:
@@ -311,25 +316,35 @@ def eval_command(
 
 @app.command()
 def keygen(
-    tenant: str = typer.Argument(DEFAULT_TENANT, help="Tenant the key belongs to."),
+    ctx: typer.Context,
+    tenant: str | None = typer.Argument(
+        None, help="Tenant the key belongs to [default: --tenant, or default]."
+    ),
 ):
     """Generate an API key and its CITERAG_API_KEYS entry.
 
     Give the key to the client and add the entry to CITERAG_API_KEYS.
     The entry holds only the key's SHA-256; the key itself is not stored anywhere."""
-    try:
-        validate_tenant(tenant)
-    except ValueError as exc:
-        raise typer.BadParameter(str(exc), param_hint="TENANT") from None
+    if tenant is None:
+        tenant = _valid_tenant(ctx.obj, "'--tenant'")
+    else:
+        _valid_tenant(tenant, "TENANT")
     key = secrets.token_urlsafe(32)
     typer.echo(f"key:    {key}")
     typer.echo(f"entry:  {tenant}:{hash_key(key)}")
 
 
 @app.command()
-def serve(host: str = "127.0.0.1", port: int = 8000, reload: bool = False):
+def serve(ctx: typer.Context, host: str = "127.0.0.1", port: int = 8000, reload: bool = False):
     """Run the HTTP API."""
     import uvicorn
+
+    if ctx.obj != DEFAULT_TENANT:
+        typer.secho(
+            "warning: --tenant is ignored by serve; the API picks the tenant from the API key.",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
 
     uvicorn.run("citerag.api:app", host=host, port=port, reload=reload)
 

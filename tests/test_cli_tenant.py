@@ -6,6 +6,7 @@ from conftest import BERLIN, LISBON
 from typer.testing import CliRunner
 
 from citerag.cli import app
+from citerag.pipeline import RAG
 
 runner = CliRunner()
 
@@ -57,8 +58,9 @@ def test_questions_are_only_answered_from_the_tenants_documents():
 
 
 def test_delete_only_reaches_the_tenants_index():
-    out = cli("--tenant", "acme", "ingest", "lisbon.txt")
-    doc_id = out.split("id=")[1].split(")")[0]
+    cli("--tenant", "acme", "ingest", "lisbon.txt")
+    [doc] = RAG.from_settings(tenant="acme").documents()
+    doc_id = doc.doc_id
 
     result = runner.invoke(app, ["--tenant", "globex", "delete", doc_id])
     assert result.exit_code == 1
@@ -118,3 +120,42 @@ def test_help_mentions_the_tenant_option():
     assert result.exit_code == 0
     assert "--tenant" in plain(result.stdout)
     assert "CITERAG_TENANT" in plain(result.stdout)
+
+
+def test_keygen_defaults_to_the_global_tenant():
+    from_option = cli("--tenant", "acme", "keygen")
+    from_env = cli("keygen", env={"CITERAG_TENANT": "globex"})
+    explicit = cli("--tenant", "acme", "keygen", "initech")
+
+    assert "entry:  acme:sha256:" in from_option
+    assert "entry:  globex:sha256:" in from_env
+    assert "entry:  initech:sha256:" in explicit
+    assert "entry:  default:sha256:" in cli("keygen")
+
+
+def test_keygen_rejects_an_invalid_global_tenant():
+    result = runner.invoke(app, ["--tenant", "Bad", "keygen"])
+    assert result.exit_code == 2
+    assert "Invalid tenant name" in plain(result.output)
+
+
+def test_serve_starts_with_an_invalid_tenant_in_the_environment_and_warns(monkeypatch):
+    import uvicorn
+
+    calls = []
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: calls.append((a, k)))
+    result = runner.invoke(app, ["serve"], env={"CITERAG_TENANT": "Not Valid"})
+
+    assert result.exit_code == 0, result.output
+    assert len(calls) == 1
+    assert "--tenant is ignored by serve" in plain(result.stderr)
+
+
+def test_serve_does_not_warn_for_the_default_tenant(monkeypatch):
+    import uvicorn
+
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: None)
+    result = runner.invoke(app, ["serve"])
+
+    assert result.exit_code == 0
+    assert result.stderr == ""

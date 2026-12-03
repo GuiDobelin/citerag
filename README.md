@@ -100,7 +100,7 @@ Set `CITERAG_API_KEYS` to require an API key on every endpoint except `/health` 
 OpenAPI docs. Each entry is `tenant:key`, separated by commas or newlines, and a tenant may
 have several keys for rotation. To keep the secret itself out of the configuration, give the
 key's SHA-256 instead, as `tenant:sha256:<hex>`. `citerag keygen [TENANT]` (tenant defaults to
-`default`) makes a strong random key and prints it with that hashed entry:
+`--tenant`/`CITERAG_TENANT`, else `default`) makes a strong random key and prints it with that hashed entry:
 
 ```console
 $ citerag keygen acme
@@ -141,7 +141,7 @@ lists only the caller's jobs, and another tenant's job id gets the same `404` as
 
 The CLI works on the index directly, without an API key, so it picks the tenant with the global
 `--tenant` option (or `CITERAG_TENANT`), placed before the command; it defaults to `default`
-and applies to `ingest`, `ask`, `list`, `delete` and `eval`:
+and applies to `ingest`, `ask`, `list`, `delete`, `eval` and `keygen` (`serve` ignores it):
 
 ```bash
 citerag --tenant acme ingest ./acme-docs
