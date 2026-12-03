@@ -101,10 +101,11 @@ def test_unexpected_errors_are_logged_but_not_exposed(caplog):
         raise RuntimeError("password=hunter2 in a stack trace")
 
     jobs = manager()
-    job = jobs.get(jobs.submit("file", "x.txt", crash).id)
+    job = jobs.get(jobs.submit("file", "x.txt", crash, tenant="acme").id)
     assert job.status == "failed"
     assert job.error == INTERNAL_ERROR
     assert "hunter2" in caplog.text
+    assert "tenant 'acme'" in caplog.text
 
 
 def test_running_status_is_visible_while_the_job_runs():
@@ -341,4 +342,22 @@ def test_expired_and_evicted_jobs_forget_their_tenant():
     assert jobs.get(first, "acme") is None
     clock.advance(10)
     assert jobs.list(tenant="acme") == jobs.list(tenant="globex") == []
-    assert jobs._tenants == {}
+
+
+def test_eviction_takes_the_submitting_tenants_own_jobs_first():
+    jobs = manager(InlineExecutor(), max_jobs=3)
+    globex = jobs.submit("file", "a.txt", lambda: DOC, tenant="globex").id
+    acme = [jobs.submit("file", f"{n}.txt", lambda: DOC, tenant="acme").id for n in range(5)]
+
+    # globex's job is the oldest, but acme's burst only evicts acme's own finished jobs.
+    assert jobs.get(globex, "globex") is not None
+    assert [job.id for job in jobs.list(tenant="acme")] == acme[:-3:-1]
+
+
+def test_eviction_falls_back_to_other_tenants_jobs():
+    jobs = manager(InlineExecutor(), max_jobs=2)
+    first = jobs.submit("file", "a.txt", lambda: DOC, tenant="globex").id
+    jobs.submit("file", "b.txt", lambda: DOC, tenant="globex")
+    jobs.submit("file", "c.txt", lambda: DOC, tenant="acme")
+    assert jobs.get(first) is None
+    assert len(jobs.list()) == 2
