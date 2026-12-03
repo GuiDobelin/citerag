@@ -15,7 +15,7 @@ runner = CliRunner()
 def use_rag(rag, monkeypatch):
     rag.ingest("lisbon.txt", LISBON.encode())
     rag.ingest("berlin.md", BERLIN.encode())
-    monkeypatch.setattr(RAG, "from_settings", lambda: rag)
+    monkeypatch.setattr(RAG, "from_settings", lambda **_: rag)
     return rag
 
 

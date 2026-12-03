@@ -13,7 +13,7 @@ runner = CliRunner()
 
 @pytest.fixture
 def cli_rag(rag, monkeypatch) -> RAG:
-    monkeypatch.setattr(RAG, "from_settings", lambda: rag)
+    monkeypatch.setattr(RAG, "from_settings", lambda **_: rag)
     rag.fetcher = make_fetcher(lambda r: pytest.fail(f"unexpected request to {r.url}"))
     return rag
 

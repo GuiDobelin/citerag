@@ -17,12 +17,35 @@ app = typer.Typer(
 )
 
 
+@app.callback()
+def main(
+    ctx: typer.Context,
+    tenant: str = typer.Option(
+        DEFAULT_TENANT,
+        "--tenant",
+        envvar="CITERAG_TENANT",
+        help="Tenant whose index ingest, ask, list, delete and eval work on.",
+    ),
+):
+    try:
+        validate_tenant(tenant)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc), param_hint="'--tenant'") from None
+    ctx.obj = tenant
+
+
+def _rag(ctx: typer.Context) -> RAG:
+    """The RAG over the index of the tenant chosen with `--tenant`."""
+    return RAG.from_settings(tenant=ctx.find_root().obj or DEFAULT_TENANT)
+
+
 def _is_url(arg: str) -> bool:
     return arg.strip().lower().startswith(("http://", "https://"))
 
 
 @app.command()
 def ingest(
+    ctx: typer.Context,
     sources: list[str] = typer.Argument(..., help="Files, folders or http(s) URLs to index."),
 ):
     """Index files, folders and web pages into the local store.
@@ -34,7 +57,7 @@ def ingest(
         raise typer.BadParameter(
             f"Path '{_one_line(missing[0])}' does not exist.", param_hint="SOURCES"
         )
-    rag = RAG.from_settings()
+    rag = _rag(ctx)
     indexed = 0
     for source in sources:
         if _is_url(source):
@@ -154,6 +177,7 @@ def _check_mode(mode: str | None, allowed: tuple[str, ...]) -> None:
 
 @app.command()
 def ask(
+    ctx: typer.Context,
     question: str,
     top_k: int = typer.Option(None, min=1, help="Number of chunks to retrieve."),
     stream: bool = typer.Option(
@@ -165,7 +189,7 @@ def ask(
 ):
     """Ask a question about the indexed documents."""
     _check_mode(mode, RETRIEVAL_MODES)
-    rag = RAG.from_settings()
+    rag = _rag(ctx)
     try:
         if stream:
             answer = _ask_streaming(rag, question, top_k, mode)
@@ -179,9 +203,9 @@ def ask(
 
 
 @app.command("list")
-def list_documents():
+def list_documents(ctx: typer.Context):
     """List the indexed documents."""
-    docs = RAG.from_settings().documents()
+    docs = _rag(ctx).documents()
     if not docs:
         typer.echo("No documents indexed.")
         return
@@ -190,9 +214,12 @@ def list_documents():
 
 
 @app.command()
-def delete(doc_id: str = typer.Argument(..., help="Id of the document, as shown by `list`.")):
+def delete(
+    ctx: typer.Context,
+    doc_id: str = typer.Argument(..., help="Id of the document, as shown by `list`."),
+):
     """Remove a document from the index."""
-    if not RAG.from_settings().delete(doc_id):
+    if not _rag(ctx).delete(doc_id):
         typer.secho(f"No document with id '{_one_line(doc_id)}'.", fg=typer.colors.RED, err=True)
         raise typer.Exit(1)
     typer.echo(f"deleted  {_one_line(doc_id)}")
@@ -230,6 +257,7 @@ def _print_eval_details(reports: list[EvalReport]) -> None:
 
 @app.command("eval")
 def eval_command(
+    ctx: typer.Context,
     dataset: Path = typer.Argument(..., help="Path to a JSON Lines evaluation dataset."),
     k: int | None = typer.Option(
         None, "--k", min=1, help="Number of top hits to score [default: CITERAG_TOP_K]."
@@ -257,7 +285,7 @@ def eval_command(
         typer.secho(_one_line(str(exc)), fg=typer.colors.RED, err=True)
         raise typer.Exit(1) from exc
 
-    rag = RAG.from_settings()
+    rag = _rag(ctx)
     indexed_sources = {d.source for d in rag.documents()}
     for source in dict.fromkeys(p.source for case in cases for p in case.relevant):
         if source not in indexed_sources:
