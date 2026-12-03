@@ -474,10 +474,12 @@ line, with its line number in the message.
 - [x] Hybrid search (BM25 + vectors with RRF)
 - [x] Optional cross-encoder reranking
 - [x] Streaming answers (SSE)
-- [ ] API keys and per-tenant collections
+- [x] API keys and per-tenant collections (API, jobs and CLI)
 - [x] Evaluation harness for retrieval quality
 - [x] DOCX loader
 - [x] Ingest web pages by URL
+- [ ] Reproducible retrieval benchmark in this README
+- [ ] Minimal web UI (upload + chat with citations)
 
 Ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
