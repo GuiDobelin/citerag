@@ -296,3 +296,49 @@ def test_shutdown_leaves_an_injected_executor_running():
     executor = Tracking()
     manager(executor).shutdown()
     assert not executor.closed
+
+
+def test_jobs_belong_to_their_tenant():
+    jobs = manager(InlineExecutor())
+    acme = jobs.submit("file", "a.txt", lambda: DOC, tenant="acme").id
+    globex = jobs.submit("file", "b.txt", lambda: DOC, tenant="globex").id
+    default = jobs.submit("file", "c.txt", lambda: DOC).id
+
+    assert [job.id for job in jobs.list(tenant="acme")] == [acme]
+    assert [job.id for job in jobs.list(tenant="globex")] == [globex]
+    assert [job.id for job in jobs.list(tenant="default")] == [default]
+    assert jobs.get(acme, "acme") is not None
+    assert jobs.get(acme, "globex") is None
+    # Without a tenant, every job is visible.
+    assert [job.id for job in jobs.list()] == [default, globex, acme]
+    assert jobs.get(globex) is not None
+
+
+def test_list_filters_by_tenant_and_status_together():
+    executor = HeldExecutor()
+    jobs = manager(executor)
+    done = jobs.submit("file", "a.txt", lambda: DOC, tenant="acme").id
+    executor.run_all()
+    queued = jobs.submit("file", "b.txt", lambda: DOC, tenant="acme").id
+    jobs.submit("file", "c.txt", lambda: DOC, tenant="globex")
+
+    assert [job.id for job in jobs.list("queued", "acme")] == [queued]
+    assert [job.id for job in jobs.list("succeeded", "acme")] == [done]
+    assert jobs.list("succeeded", "globex") == []
+
+
+def test_tenant_is_not_part_of_the_job():
+    job = manager(InlineExecutor()).submit("file", "a.txt", lambda: DOC, tenant="acme")
+    assert "tenant" not in job.model_dump()
+
+
+def test_expired_and_evicted_jobs_forget_their_tenant():
+    clock = Clock()
+    jobs = manager(InlineExecutor(), clock, ttl=10, max_jobs=2)
+    first = jobs.submit("file", "a.txt", lambda: DOC, tenant="acme").id
+    jobs.submit("file", "b.txt", lambda: DOC, tenant="acme")
+    jobs.submit("file", "c.txt", lambda: DOC, tenant="globex")  # evicts `first`
+    assert jobs.get(first, "acme") is None
+    clock.advance(10)
+    assert jobs.list(tenant="acme") == jobs.list(tenant="globex") == []
+    assert jobs._tenants == {}

@@ -136,8 +136,8 @@ retrieved, cited or deleted with another's. The `default` tenant keeps `CITERAG_
 tenant uses `CITERAG_DATA_DIR/tenants/<tenant>` or the Qdrant collection
 `<CITERAG_QDRANT_COLLECTION>__<tenant>`, created on its first request. All tenants share the
 same embedding model, reranker and Claude client, so adding one costs no extra memory for
-models. Background jobs ingest into the caller's index, but `GET /jobs` still lists every
-tenant's jobs until #63.
+models. Background jobs are private too: they ingest into the caller's index, `GET /jobs`
+lists only the caller's jobs, and another tenant's job id gets the same `404` as an unknown one.
 
 Both query endpoints accept an optional `mode` field: `vector`, `keyword`, or `hybrid`.
 When omitted, the configured `CITERAG_RETRIEVAL_MODE` is used. The CLI supports the same
@@ -282,9 +282,10 @@ address written literally gets `400`. Whether a host *name* resolves to a privat
 only known when the job fetches it, so that shows up as a failed job. When
 `CITERAG_MAX_PENDING_JOBS` jobs are already queued or running, or the server is shutting down,
 the API answers `503` (with `Retry-After: 5` when the queue is full); jobs still queued at
-shutdown are marked `failed`.
+shutdown are marked `failed`. The queue and its limits are shared by all tenants.
 
-`GET /jobs` lists the jobs this server process still remembers, newest first; filter with
+`GET /jobs` lists the caller's jobs that this server process still remembers, newest first
+(with API keys, each tenant sees only its own); filter with
 `?status=queued|running|succeeded|failed`. Finished jobs are kept for `CITERAG_JOB_TTL` seconds
 (or until `CITERAG_MAX_JOBS` are retained, oldest first), after which `GET /jobs/{job_id}`
 returns `404`.

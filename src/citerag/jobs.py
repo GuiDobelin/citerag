@@ -1,8 +1,9 @@
 """Background ingestion jobs.
 
 Jobs live in the memory of the process that created them: they are lost on restart and each
-replica only knows its own jobs. Finished jobs are forgotten after `ttl` seconds, or earlier,
-oldest first, once more than `max_jobs` are retained.
+replica only knows its own jobs. Each job belongs to the tenant that submitted it, and lookups
+given a tenant never see another tenant's jobs. Finished jobs are forgotten after `ttl`
+seconds, or earlier, oldest first, once more than `max_jobs` are retained.
 """
 
 import logging
@@ -16,6 +17,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from citerag.auth import DEFAULT_TENANT
 from citerag.config import Settings
 from citerag.models import DocumentInfo
 
@@ -97,6 +99,8 @@ class JobManager:
         self._lock = threading.Lock()
         # Insertion order is creation order, which `list` relies on.
         self._jobs: dict[str, Job] = {}
+        # The tenant that owns each job. Not a field of `Job`, so it is never sent to clients.
+        self._tenants: dict[str, str] = {}
         # Monotonic finish time of each finished job, oldest first, for expiry and eviction.
         self._finished: dict[str, float] = {}
         self._closed = False
@@ -106,8 +110,16 @@ class JobManager:
         s = settings or Settings()
         return cls(s.job_workers, s.job_ttl, s.max_jobs, s.max_pending_jobs)
 
-    def submit(self, kind: JobKind, source: str, fn: Callable[[], DocumentInfo]) -> Job:
-        """Queue `fn` to run in the background and return the new job.
+    def submit(
+        self,
+        kind: JobKind,
+        source: str,
+        fn: Callable[[], DocumentInfo],
+        tenant: str = DEFAULT_TENANT,
+    ) -> Job:
+        """Queue `fn` to run in the background as a job of `tenant` and return the new job.
+
+        The limits are shared by all tenants.
 
         Raises `QueueFullError` when `max_pending` jobs are unfinished, or when `max_jobs` are
         retained and none of them is finished, and `JobManagerClosedError` after `shutdown`.
@@ -128,6 +140,7 @@ class JobManager:
                 raise QueueFullError("Too many ingestion jobs are retained; try again later.")
             job = Job(id=uuid.uuid4().hex, kind=kind, source=source, created_at=self._clock())
             self._jobs[job.id] = job
+            self._tenants[job.id] = tenant
             snapshot = job.model_copy(deep=True)
         # Submitting outside the lock lets an executor run `fn` inline (as tests do).
         try:
@@ -135,25 +148,33 @@ class JobManager:
         except BaseException:
             with self._lock:
                 self._jobs.pop(job.id, None)
+                self._tenants.pop(job.id, None)
             raise
         return snapshot
 
-    def get(self, job_id: str) -> Job | None:
-        """A snapshot of the job, or None if it is unknown or has expired."""
+    def get(self, job_id: str, tenant: str | None = None) -> Job | None:
+        """A snapshot of the job, or None if it is unknown, has expired or, when `tenant` is
+        given, belongs to another tenant."""
         with self._lock:
             self._purge_expired()
             job = self._jobs.get(job_id)
-            return job.model_copy(deep=True) if job else None
+            if job is None or not self._owned_by(job_id, tenant):
+                return None
+            return job.model_copy(deep=True)
 
-    def list(self, status: JobStatus | None = None) -> list[Job]:
-        """Snapshots of the retained jobs, newest first, optionally only those in `status`."""
+    def list(self, status: JobStatus | None = None, tenant: str | None = None) -> list[Job]:
+        """Snapshots of the retained jobs, newest first, optionally only those in `status`
+        and only those of `tenant`."""
         with self._lock:
             self._purge_expired()
             return [
                 job.model_copy(deep=True)
                 for job in reversed(self._jobs.values())
-                if status is None or job.status == status
+                if (status is None or job.status == status) and self._owned_by(job.id, tenant)
             ]
+
+    def _owned_by(self, job_id: str, tenant: str | None) -> bool:
+        return tenant is None or self._tenants[job_id] == tenant
 
     def shutdown(self, wait: bool = True) -> None:
         """Stop accepting jobs and mark the ones that haven't started as failed. With `wait`,
@@ -209,6 +230,7 @@ class JobManager:
 
     def _forget(self, job_id: str) -> None:
         del self._jobs[job_id]
+        del self._tenants[job_id]
         del self._finished[job_id]
 
     def _purge_expired(self) -> None:

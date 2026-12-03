@@ -238,11 +238,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 def submit_job(
-    request: Request, jobs: JobManager, kind: JobKind, source: str, fn: Callable[[], DocumentInfo]
+    request: Request,
+    jobs: JobManager,
+    tenant: str,
+    kind: JobKind,
+    source: str,
+    fn: Callable[[], DocumentInfo],
 ) -> JSONResponse:
-    """Queue an ingestion job and return the 202 response that points at it."""
+    """Queue an ingestion job of `tenant` and return the 202 response that points at it."""
     try:
-        job = jobs.submit(kind, source, fn)
+        job = jobs.submit(kind, source, fn, tenant)
     except QueueFullError as exc:
         raise HTTPException(503, str(exc), headers={"Retry-After": "5"}) from exc
     except JobManagerClosedError as exc:
@@ -288,15 +293,23 @@ def create_app() -> FastAPI:
     @api.get("/jobs", response_model=list[Job])
     def list_jobs(
         status: JobStatus | None = None,
+        tenant: str = Depends(get_tenant),
         job_manager: JobManager = Depends(get_job_manager),
     ) -> list[Job]:
-        return job_manager.list(status)
+        """The caller's ingestion jobs, newest first."""
+        return job_manager.list(status, tenant)
 
     @api.get("/jobs/{job_id}", response_model=Job, responses={404: _error("Unknown job.")})
-    def get_job(job_id: str, job_manager: JobManager = Depends(get_job_manager)) -> Job:
-        """The status of an ingestion job. Finished jobs are kept for `CITERAG_JOB_TTL`
-        seconds and only in the memory of the server process that accepted them."""
-        job = job_manager.get(job_id)
+    def get_job(
+        job_id: str,
+        tenant: str = Depends(get_tenant),
+        job_manager: JobManager = Depends(get_job_manager),
+    ) -> Job:
+        """The status of one of the caller's ingestion jobs. Finished jobs are kept for
+        `CITERAG_JOB_TTL` seconds and only in the memory of the server process that accepted
+        them."""
+        # Another tenant's job is a 404 like an unknown one, so job ids can't be probed.
+        job = job_manager.get(job_id, tenant)
         if job is None:
             raise HTTPException(404, "Job not found or expired.")
         return job
@@ -307,6 +320,7 @@ def create_app() -> FastAPI:
         file: UploadFile = File(...),
         wait: bool = Query(True, description=WAIT_DESCRIPTION),
         rag: RAG = Depends(get_rag),
+        tenant: str = Depends(get_tenant),
         settings: Settings = Depends(get_settings),
         job_manager: JobManager = Depends(get_job_manager),
     ) -> DocumentInfo | JSONResponse:
@@ -317,7 +331,7 @@ def create_app() -> FastAPI:
         filename = file.filename or "upload.txt"
         if not wait:
             return submit_job(
-                request, job_manager, "file", filename, lambda: rag.ingest(filename, data)
+                request, job_manager, tenant, "file", filename, lambda: rag.ingest(filename, data)
             )
         try:
             return rag.ingest(filename, data)
@@ -340,6 +354,7 @@ def create_app() -> FastAPI:
             None, description="Same as `wait` in the body, which it overrides when given."
         ),
         rag: RAG = Depends(get_rag),
+        tenant: str = Depends(get_tenant),
         job_manager: JobManager = Depends(get_job_manager),
     ) -> DocumentInfo | JSONResponse:
         """Download a web page or document and index it. The final URL, after redirects,
@@ -356,7 +371,9 @@ def create_app() -> FastAPI:
             except BlockedURLError as exc:
                 raise HTTPException(400, str(exc)) from exc
             url = body.url.strip()
-            return submit_job(request, job_manager, "url", url, lambda: ingest_logged(rag, url))
+            return submit_job(
+                request, job_manager, tenant, "url", url, lambda: ingest_logged(rag, url)
+            )
         try:
             return rag.ingest_url(body.url)
         # The URL errors subclass ValueError, so they must be caught before the generic 422.
