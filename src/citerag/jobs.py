@@ -133,9 +133,15 @@ class JobManager:
                 raise QueueFullError(
                     f"{pending} ingestion jobs are already queued or running; try again later."
                 )
-            # Evict the oldest finished jobs to make room; dicts iterate in insertion order.
-            for job_id in list(self._finished)[: len(self._jobs) - self.max_jobs + 1]:
-                self._forget(job_id)
+            # Evict the oldest finished jobs to make room, the submitting tenant's own first, so
+            # one tenant's burst of jobs doesn't discard results other tenants haven't read yet.
+            # Dicts iterate in insertion order, oldest first.
+            excess = len(self._jobs) - self.max_jobs + 1
+            if excess > 0:
+                own = [j for j in self._finished if self._tenants[j] == tenant]
+                others = [j for j in self._finished if self._tenants[j] != tenant]
+                for job_id in (own + others)[:excess]:
+                    self._forget(job_id)
             if len(self._jobs) >= self.max_jobs:
                 raise QueueFullError("Too many ingestion jobs are retained; try again later.")
             job = Job(id=uuid.uuid4().hex, kind=kind, source=source, created_at=self._clock())
@@ -195,12 +201,13 @@ class JobManager:
                 return
             job.status = "running"
             job.started_at = self._clock()
+            tenant = self._tenants[job_id]
         try:
             result = fn()
         except ValueError as exc:
             self._complete(job_id, error=str(exc) or INTERNAL_ERROR)
         except Exception:
-            logger.exception("Ingestion job %s failed", job_id)
+            logger.exception("Ingestion job %s of tenant %r failed", job_id, tenant)
             self._complete(job_id, error=INTERNAL_ERROR)
         except BaseException:
             # SystemExit and the like: don't leave the job running forever, then propagate.
