@@ -139,6 +139,16 @@ same embedding model, reranker and Claude client, so adding one costs no extra m
 models. Background jobs are private too: they ingest into the caller's index, `GET /jobs`
 lists only the caller's jobs, and another tenant's job id gets the same `404` as an unknown one.
 
+The CLI works on the index directly, without an API key, so it picks the tenant with the global
+`--tenant` option (or `CITERAG_TENANT`), placed before the command; it defaults to `default`
+and applies to `ingest`, `ask`, `list`, `delete` and `eval`:
+
+```bash
+citerag --tenant acme ingest ./acme-docs
+citerag --tenant acme ask "What is our refund policy?"
+CITERAG_TENANT=acme citerag list
+```
+
 Both query endpoints accept an optional `mode` field: `vector`, `keyword`, or `hybrid`.
 When omitted, the configured `CITERAG_RETRIEVAL_MODE` is used. The CLI supports the same
 per-question override with `citerag ask "your question" --mode keyword`.
@@ -338,6 +348,7 @@ All settings are environment variables (or entries in `.env`).
 | `CITERAG_RERANK_CANDIDATES` | `20`                    | Chunks the reranker rescores (at least `top_k`). |
 | `CITERAG_MAX_UPLOAD_MB`    | `25`                     | Size limit for uploads and downloaded URLs.      |
 | `CITERAG_API_KEYS`         |                          | `tenant:key` entries; empty means no authentication. See [Authentication](#authentication). |
+| `CITERAG_TENANT`           | `default`                | Tenant the CLI works on, like `--tenant`. Read from the environment only, not `.env`. |
 | `CITERAG_ALLOW_PRIVATE_URLS` | `false`                | Allow URLs on private or internal addresses.     |
 | `CITERAG_URL_TIMEOUT`      | `10`                     | Seconds allowed to download a URL, redirects included. |
 | `CITERAG_JOB_WORKERS`      | `2`                      | Background ingestion jobs that run at the same time. |

@@ -11,7 +11,7 @@ runner = CliRunner()
 
 
 def _use(rag, monkeypatch) -> RAG:
-    monkeypatch.setattr(RAG, "from_settings", lambda: rag)
+    monkeypatch.setattr(RAG, "from_settings", lambda **_: rag)
     return rag
 
 
@@ -68,7 +68,7 @@ def test_delete_removes_the_document_from_the_store_and_keyword_index(rag, monke
 
 
 def test_delete_is_persisted_across_cli_runs(tmp_path, monkeypatch):
-    def fresh_rag() -> RAG:
+    def fresh_rag(**_) -> RAG:
         # Each CLI command builds its own RAG from disk, as `RAG.from_settings` does.
         return RAG(HashEmbedder(), MemoryStore(tmp_path / "store"), ExtractiveGenerator())
 
