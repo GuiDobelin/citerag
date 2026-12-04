@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-04
+
+### Added
+
+- API key authentication. When `CITERAG_API_KEYS` is set, every endpoint except `/health` and
+  the OpenAPI docs requires a key, sent as `Authorization: Bearer <key>` or `X-API-Key`; a
+  missing or wrong key gets `401`. Entries are `tenant:key` or `tenant:sha256:<hex>`, so the
+  secret itself can stay out of the configuration, and a tenant may have several keys for
+  rotation (#61, #66).
+- `citerag keygen [TENANT]` makes a strong random key and prints the hashed entry for
+  `CITERAG_API_KEYS` (#65, #67, thanks @Iamgs05).
+- Per-tenant collections: each tenant gets its own index (`CITERAG_DATA_DIR/tenants/<tenant>`
+  or the Qdrant collection `<collection>__<tenant>`), created on first use, while the embedding
+  model, reranker and Claude client are loaded once and shared (#62, #68).
+- Tenant-scoped ingestion jobs: jobs ingest into the caller's index, `GET /jobs` lists only
+  the caller's jobs, and another tenant's job id returns `404` (#63, #70).
+- Global `--tenant` CLI option and `CITERAG_TENANT` environment variable for `ingest`, `ask`,
+  `list`, `delete`, `eval` and `keygen` (#64, #71).
+
+### Changed
+
+- The `default` tenant keeps `CITERAG_DATA_DIR` and `CITERAG_QDRANT_COLLECTION` unchanged, so
+  existing indexes need no migration. Without `CITERAG_API_KEYS` the API stays open and uses
+  the `default` tenant, as before.
+- The FastAPI dependency `get_rag` now resolves the RAG of the caller's tenant through a
+  lock-protected registry instead of an `lru_cache`, which also removes a race when the first
+  requests arrive at the same time (#68).
+
 ## [0.6.0] - 2026-11-30
 
 ### Added
@@ -124,7 +152,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   files and answer questions with verifiable citations, using Claude or an offline extractive
   generator, with an in-process vector store or Qdrant.
 
-[Unreleased]: https://github.com/GuiDobelin/citerag/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/GuiDobelin/citerag/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/GuiDobelin/citerag/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/GuiDobelin/citerag/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/GuiDobelin/citerag/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/GuiDobelin/citerag/compare/v0.3.0...v0.4.0
