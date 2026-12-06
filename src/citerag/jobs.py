@@ -45,6 +45,10 @@ class QueueFullError(RuntimeError):
     """Too many jobs are queued or running to accept another one."""
 
 
+class TenantQueueFullError(QueueFullError):
+    """The submitting tenant already has its maximum number of jobs queued or running."""
+
+
 class JobManagerClosedError(RuntimeError):
     """The job manager has been shut down and accepts no new jobs."""
 
@@ -63,7 +67,8 @@ class JobManager:
     internals don't leak to API clients.
 
     `max_pending` caps queued plus running jobs, because each one holds its input (an upload
-    of up to `CITERAG_MAX_UPLOAD_MB`) in memory until it runs.
+    of up to `CITERAG_MAX_UPLOAD_MB`) in memory until it runs. `max_pending_per_tenant`, when
+    set, caps them per tenant too, so one tenant can't fill the whole queue.
 
     Timestamps on jobs come from `clock` (UTC wall time); expiry uses `monotonic`, so a change
     of the system clock doesn't expire jobs early or keep them forever. An `executor` passed
@@ -76,6 +81,7 @@ class JobManager:
         ttl: float = 3600.0,
         max_jobs: int = 1000,
         max_pending: int = 20,
+        max_pending_per_tenant: int | None = None,
         *,
         executor: Executor | None = None,
         clock: Callable[[], datetime] = _utcnow,
@@ -87,9 +93,12 @@ class JobManager:
             raise ValueError("ttl must be > 0.")
         if max_jobs < 1 or max_pending < 1:
             raise ValueError("max_jobs and max_pending must be >= 1.")
+        if max_pending_per_tenant is not None and max_pending_per_tenant < 1:
+            raise ValueError("max_pending_per_tenant must be >= 1.")
         self.ttl = ttl
         self.max_jobs = max_jobs
         self.max_pending = max_pending
+        self.max_pending_per_tenant = max_pending_per_tenant
         self._owns_executor = executor is None
         self._executor = executor or ThreadPoolExecutor(
             max_workers=workers, thread_name_prefix="citerag-job"
@@ -108,7 +117,13 @@ class JobManager:
     @classmethod
     def from_settings(cls, settings: Settings | None = None) -> "JobManager":
         s = settings or Settings()
-        return cls(s.job_workers, s.job_ttl, s.max_jobs, s.max_pending_jobs)
+        return cls(
+            s.job_workers,
+            s.job_ttl,
+            s.max_jobs,
+            s.max_pending_jobs,
+            s.max_pending_jobs_per_tenant,
+        )
 
     def submit(
         self,
@@ -119,15 +134,27 @@ class JobManager:
     ) -> Job:
         """Queue `fn` to run in the background as a job of `tenant` and return the new job.
 
-        The limits are shared by all tenants.
+        The limits are shared by all tenants, except `max_pending_per_tenant`.
 
-        Raises `QueueFullError` when `max_pending` jobs are unfinished, or when `max_jobs` are
-        retained and none of them is finished, and `JobManagerClosedError` after `shutdown`.
+        Raises `TenantQueueFullError` when `tenant` already has `max_pending_per_tenant` jobs
+        unfinished, `QueueFullError` when `max_pending` jobs are unfinished, or when `max_jobs`
+        are retained and none of them is finished, and `JobManagerClosedError` after `shutdown`.
         """
         with self._lock:
             if self._closed:
                 raise JobManagerClosedError("The job manager has been shut down.")
             self._purge_expired()
+            if self.max_pending_per_tenant is not None:
+                own_pending = sum(
+                    1
+                    for job_id, owner in self._tenants.items()
+                    if owner == tenant and job_id not in self._finished
+                )
+                if own_pending >= self.max_pending_per_tenant:
+                    raise TenantQueueFullError(
+                        f"This tenant already has {own_pending} ingestion jobs queued or running;"
+                        " try again later."
+                    )
             pending = len(self._jobs) - len(self._finished)
             if pending >= self.max_pending:
                 raise QueueFullError(
