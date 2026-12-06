@@ -292,7 +292,9 @@ address written literally gets `400`. Whether a host *name* resolves to a privat
 only known when the job fetches it, so that shows up as a failed job. When
 `CITERAG_MAX_PENDING_JOBS` jobs are already queued or running, or the server is shutting down,
 the API answers `503` (with `Retry-After: 5` when the queue is full); jobs still queued at
-shutdown are marked `failed`. The queue and its limits are shared by all tenants.
+shutdown are marked `failed`. The queue and its limits are shared by all tenants; set
+`CITERAG_MAX_PENDING_JOBS_PER_TENANT` so one tenant can't fill it, and a tenant at its own cap
+gets `429` (with `Retry-After: 5`) while the others can still submit.
 
 `GET /jobs` lists the caller's jobs that this server process still remembers, newest first
 (with API keys, each tenant sees only its own); filter with
@@ -355,6 +357,7 @@ All settings are environment variables (or entries in `.env`).
 | `CITERAG_JOB_TTL`          | `3600`                   | Seconds a finished job stays visible at `/jobs`. |
 | `CITERAG_MAX_JOBS`         | `1000`                   | Jobs retained in memory; the oldest finished ones are dropped first. |
 | `CITERAG_MAX_PENDING_JOBS` | `20`                     | Queued plus running jobs before new ones get `503`. Each holds its upload in memory. |
+| `CITERAG_MAX_PENDING_JOBS_PER_TENANT` | unset          | Queued plus running jobs of one tenant before its new ones get `429`. Unset means no per-tenant cap. |
 
 [models]: https://qdrant.github.io/fastembed/examples/Supported_Models/
 [rerankers]: https://qdrant.github.io/fastembed/examples/Supported_Models/#supported-rerank-cross-encoder-models

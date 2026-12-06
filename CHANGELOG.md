@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `CITERAG_MAX_PENDING_JOBS_PER_TENANT`: an optional cap on one tenant's queued plus running
+  ingestion jobs, so a burst from one tenant can't fill the shared queue. A tenant at its cap
+  gets `429 Too Many Requests` with `Retry-After`; the global cap still answers `503` (#75).
+
 ## [0.7.0] - 2026-12-04
 
 ### Added

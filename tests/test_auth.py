@@ -1,12 +1,13 @@
 import logging
 
 import pytest
-from conftest import LISBON
+from conftest import LISBON, HeldExecutor
 from fastapi.testclient import TestClient
 
 from citerag.api import create_app, get_job_manager, get_keyring, get_rag
 from citerag.auth import DEFAULT_TENANT, APIKeyConfigError, KeyRing, hash_key, validate_tenant
 from citerag.config import Settings
+from citerag.jobs import JobManager
 
 ACME_KEY = "acme-key-0123456789abcdef"
 GLOBEX_KEY = "globex-key-0123456789abcdef"
@@ -103,6 +104,21 @@ def secured(rag, job_manager):
 def upload(client, **headers):
     files = {"file": ("lisbon.txt", LISBON.encode(), "text/plain")}
     return client.post("/documents", files=files, headers=headers)
+
+
+def test_one_tenant_at_its_job_cap_does_not_block_another(secured):
+    jobs = JobManager(executor=HeldExecutor(), max_pending_per_tenant=1)
+    secured.app.dependency_overrides[get_job_manager] = lambda: jobs
+    files = {"file": ("lisbon.txt", LISBON.encode(), "text/plain")}
+
+    def submit(key):
+        return secured.post(
+            "/documents", params={"wait": "false"}, files=files, headers={"X-API-Key": key}
+        )
+
+    assert submit(ACME_KEY).status_code == 202
+    assert submit(ACME_KEY).status_code == 429
+    assert submit(GLOBEX_KEY).status_code == 202
 
 
 def test_health_and_docs_stay_public(secured):
