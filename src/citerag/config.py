@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from citerag.models import RetrievalMode
@@ -54,3 +54,12 @@ class Settings(BaseSettings):
     job_ttl: float = Field(3600.0, gt=0)
     max_jobs: int = Field(1000, ge=1)
     max_pending_jobs: int = Field(20, ge=1)
+    max_pending_jobs_per_tenant: int | None = Field(None, ge=1)
+
+    @field_validator("max_pending_jobs_per_tenant", mode="before")
+    @classmethod
+    def _empty_means_unset(cls, value: object) -> object:
+        # An empty `CITERAG_MAX_PENDING_JOBS_PER_TENANT=` means no per-tenant cap, not an error.
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value

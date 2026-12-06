@@ -12,6 +12,7 @@ from citerag.jobs import (
     JobManager,
     JobManagerClosedError,
     QueueFullError,
+    TenantQueueFullError,
 )
 from citerag.loaders import UnsupportedFileError
 from citerag.models import DocumentInfo
@@ -176,6 +177,40 @@ def test_submit_fails_when_too_many_jobs_are_pending():
     jobs.submit("file", "c.txt", lambda: DOC)
 
 
+def test_per_tenant_cap_leaves_room_for_other_tenants():
+    executor = HeldExecutor()
+    jobs = manager(executor, max_pending=5, max_pending_per_tenant=2)
+    jobs.submit("file", "a.txt", lambda: DOC, tenant="acme")
+    jobs.submit("file", "b.txt", lambda: DOC, tenant="acme")
+    with pytest.raises(TenantQueueFullError, match="already has 2 ingestion jobs"):
+        jobs.submit("file", "c.txt", lambda: DOC, tenant="acme")
+
+    jobs.submit("file", "d.txt", lambda: DOC, tenant="globex")
+    jobs.submit("file", "e.txt", lambda: DOC)
+    assert len(jobs.list()) == 4
+
+    # Finished jobs no longer count against the tenant.
+    executor.run_all()
+    jobs.submit("file", "c.txt", lambda: DOC, tenant="acme")
+
+
+def test_global_cap_still_applies_with_a_per_tenant_cap():
+    jobs = manager(HeldExecutor(), max_pending=2, max_pending_per_tenant=2)
+    jobs.submit("file", "a.txt", lambda: DOC, tenant="acme")
+    jobs.submit("file", "b.txt", lambda: DOC, tenant="globex")
+    with pytest.raises(QueueFullError) as exc:
+        jobs.submit("file", "c.txt", lambda: DOC, tenant="initech")
+    assert not isinstance(exc.value, TenantQueueFullError)
+
+
+def test_rejected_submit_does_not_count_against_the_tenant():
+    jobs = manager(HeldExecutor(), max_pending=1, max_pending_per_tenant=1)
+    jobs.submit("file", "a.txt", lambda: DOC, tenant="acme")
+    with pytest.raises(QueueFullError):
+        jobs.submit("file", "b.txt", lambda: DOC, tenant="globex")
+    assert [job.source for job in jobs.list(tenant="globex")] == []
+
+
 def test_submit_fails_when_max_jobs_are_all_unfinished():
     jobs = manager(HeldExecutor(), max_jobs=1, max_pending=5)
     jobs.submit("file", "a.txt", lambda: DOC)
@@ -244,7 +279,13 @@ def test_jobs_run_real_ingestion(rag):
 
 @pytest.mark.parametrize(
     "kwargs",
-    [{"workers": 0}, {"ttl": 0}, {"max_jobs": 0}, {"max_pending": 0}],
+    [
+        {"workers": 0},
+        {"ttl": 0},
+        {"max_jobs": 0},
+        {"max_pending": 0},
+        {"max_pending_per_tenant": 0},
+    ],
 )
 def test_invalid_limits_are_rejected(kwargs):
     with pytest.raises(ValueError):
@@ -259,6 +300,7 @@ def test_from_settings(monkeypatch):
         assert jobs.max_pending == 3
         assert jobs.ttl == 120
         assert jobs.max_jobs == 1000
+        assert jobs.max_pending_per_tenant is None
     finally:
         jobs.shutdown()
 
@@ -361,3 +403,17 @@ def test_eviction_falls_back_to_other_tenants_jobs():
     jobs.submit("file", "c.txt", lambda: DOC, tenant="acme")
     assert jobs.get(first) is None
     assert len(jobs.list()) == 2
+
+
+def test_from_settings_reads_the_per_tenant_cap(monkeypatch):
+    monkeypatch.setenv("CITERAG_MAX_PENDING_JOBS_PER_TENANT", "4")
+    jobs = JobManager.from_settings(Settings(_env_file=None))
+    try:
+        assert jobs.max_pending_per_tenant == 4
+    finally:
+        jobs.shutdown()
+
+
+def test_empty_per_tenant_cap_means_unset(monkeypatch):
+    monkeypatch.setenv("CITERAG_MAX_PENDING_JOBS_PER_TENANT", " ")
+    assert Settings(_env_file=None).max_pending_jobs_per_tenant is None
