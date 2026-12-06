@@ -1,3 +1,4 @@
+import logging
 import threading
 from concurrent.futures import Executor
 from datetime import UTC, datetime, timedelta
@@ -417,3 +418,15 @@ def test_from_settings_reads_the_per_tenant_cap(monkeypatch):
 def test_empty_per_tenant_cap_means_unset(monkeypatch):
     monkeypatch.setenv("CITERAG_MAX_PENDING_JOBS_PER_TENANT", " ")
     assert Settings(_env_file=None).max_pending_jobs_per_tenant is None
+
+
+def test_per_tenant_cap_not_below_the_global_one_is_warned_about(caplog):
+    with caplog.at_level(logging.WARNING, logger="citerag.jobs"):
+        manager(max_pending=5, max_pending_per_tenant=5)
+    assert "has no effect" in caplog.text
+
+
+def test_per_tenant_cap_below_the_global_one_is_not_warned_about(caplog):
+    with caplog.at_level(logging.WARNING, logger="citerag.jobs"):
+        manager(max_pending=5, max_pending_per_tenant=4)
+    assert caplog.text == ""
