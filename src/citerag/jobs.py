@@ -81,8 +81,8 @@ class JobManager:
         ttl: float = 3600.0,
         max_jobs: int = 1000,
         max_pending: int = 20,
-        max_pending_per_tenant: int | None = None,
         *,
+        max_pending_per_tenant: int | None = None,
         executor: Executor | None = None,
         clock: Callable[[], datetime] = _utcnow,
         monotonic: Callable[[], float] = time.monotonic,
@@ -95,6 +95,13 @@ class JobManager:
             raise ValueError("max_jobs and max_pending must be >= 1.")
         if max_pending_per_tenant is not None and max_pending_per_tenant < 1:
             raise ValueError("max_pending_per_tenant must be >= 1.")
+        if max_pending_per_tenant is not None and max_pending_per_tenant >= max_pending:
+            logger.warning(
+                "The per-tenant job cap (%d) is not below the global one (%d), so it has no"
+                " effect: one tenant can still fill the queue.",
+                max_pending_per_tenant,
+                max_pending,
+            )
         self.ttl = ttl
         self.max_jobs = max_jobs
         self.max_pending = max_pending
@@ -122,7 +129,7 @@ class JobManager:
             s.job_ttl,
             s.max_jobs,
             s.max_pending_jobs,
-            s.max_pending_jobs_per_tenant,
+            max_pending_per_tenant=s.max_pending_jobs_per_tenant,
         )
 
     def submit(
@@ -151,9 +158,10 @@ class JobManager:
                     if owner == tenant and job_id not in self._finished
                 )
                 if own_pending >= self.max_pending_per_tenant:
+                    noun = "job" if own_pending == 1 else "jobs"
                     raise TenantQueueFullError(
-                        f"This tenant already has {own_pending} ingestion jobs queued or running;"
-                        " try again later."
+                        f"This tenant already has {own_pending} ingestion {noun} queued or"
+                        " running; try again later."
                     )
             pending = len(self._jobs) - len(self._finished)
             if pending >= self.max_pending:

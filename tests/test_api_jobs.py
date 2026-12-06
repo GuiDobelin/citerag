@@ -169,7 +169,7 @@ def test_async_upload_returns_429_when_the_tenant_is_at_its_cap(rag, executor):
 
     assert r.status_code == 429
     assert r.headers["retry-after"] == "5"
-    assert "This tenant already has 1 ingestion jobs" in r.json()["detail"]
+    assert "This tenant already has 1 ingestion job queued" in r.json()["detail"]
 
 
 def test_async_upload_returns_503_after_shutdown(held_client, held):
