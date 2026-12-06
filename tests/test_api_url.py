@@ -94,6 +94,7 @@ def test_openapi_documents_the_endpoint_and_its_errors(client):
         "413",
         "415",
         "422",
+        "429",
         "502",
         "503",
     }

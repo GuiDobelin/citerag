@@ -161,6 +161,17 @@ def test_async_upload_returns_503_when_the_queue_is_full(rag, executor):
     assert "already queued or running" in r.json()["detail"]
 
 
+def test_async_upload_returns_429_when_the_tenant_is_at_its_cap(rag, executor):
+    client = make_client(rag, JobManager(executor=executor, max_pending_per_tenant=1))
+
+    assert upload(client).status_code == 202
+    r = upload(client)
+
+    assert r.status_code == 429
+    assert r.headers["retry-after"] == "5"
+    assert "This tenant already has 1 ingestion jobs" in r.json()["detail"]
+
+
 def test_async_upload_returns_503_after_shutdown(held_client, held):
     held.shutdown()
 
@@ -234,7 +245,7 @@ def test_location_respects_root_path(rag, held):
 def test_openapi_documents_async_responses(client):
     spec = client.get("/openapi.json").json()
     operation = spec["paths"]["/documents"]["post"]
-    assert {"201", "202", "503"} <= set(operation["responses"])
+    assert {"201", "202", "429", "503"} <= set(operation["responses"])
     accepted = operation["responses"]["202"]
     assert accepted["content"]["application/json"]["schema"] == {"$ref": "#/components/schemas/Job"}
     assert "Location" in accepted["headers"]

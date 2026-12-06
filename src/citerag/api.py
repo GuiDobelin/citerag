@@ -24,7 +24,15 @@ from citerag import __version__
 from citerag.auth import DEFAULT_TENANT, KeyRing
 from citerag.config import Settings
 from citerag.fetch import BlockedURLError, ResponseTooLargeError, URLFetchError
-from citerag.jobs import Job, JobKind, JobManager, JobManagerClosedError, JobStatus, QueueFullError
+from citerag.jobs import (
+    Job,
+    JobKind,
+    JobManager,
+    JobManagerClosedError,
+    JobStatus,
+    QueueFullError,
+    TenantQueueFullError,
+)
 from citerag.llm import GenerationError
 from citerag.loaders import UnsupportedFileError
 from citerag.models import Answer, DocumentInfo, Done, RetrievalMode, StreamEvent
@@ -127,6 +135,7 @@ JOB_RESPONSES = {
         "Poll the job at the `Location` header until its status is `succeeded` or `failed`.",
         "headers": {"Location": {"description": "URL of the job.", "schema": {"type": "string"}}},
     },
+    429: _error("The caller's tenant has too many ingestion jobs pending."),
     503: _error("Too many ingestion jobs are pending, or the server is shutting down."),
 }
 
@@ -248,6 +257,9 @@ def submit_job(
     """Queue an ingestion job of `tenant` and return the 202 response that points at it."""
     try:
         job = jobs.submit(kind, source, fn, tenant)
+    except TenantQueueFullError as exc:
+        # The caller's own quota, not the server's capacity: 429 rather than 503.
+        raise HTTPException(429, str(exc), headers={"Retry-After": "5"}) from exc
     except QueueFullError as exc:
         raise HTTPException(503, str(exc), headers={"Retry-After": "5"}) from exc
     except JobManagerClosedError as exc:
