@@ -4,6 +4,7 @@ import {
   authHeaders,
   createSSEParser,
   errorMessage,
+  formatCopyText,
   sourceHref,
   sourceLabel,
   splitMarkers,
@@ -118,6 +119,7 @@ class Turn {
       payload.citations.forEach((citation, i) => this.addCitation(i + 1, citation));
       this.text = payload.answer;
       this.finished = true;
+      this.addCopyButton();
     } else if (event === "error") {
       this.fail(payload.detail || "The answer could not be completed.");
       this.finished = true;
@@ -126,6 +128,25 @@ class Turn {
 
   fail(message) {
     this.box.append(el("p", "error", message));
+  }
+
+  addCopyButton() {
+    const button = el("button", "copy", "Copy");
+    button.type = "button";
+    let timer = null;
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(formatCopyText(this.text, this.citations));
+      } catch {
+        return;
+      }
+      button.textContent = "Copied";
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        button.textContent = "Copy";
+      }, 1500);
+    });
+    this.box.append(button);
   }
 
   finish() {

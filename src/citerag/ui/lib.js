@@ -88,6 +88,17 @@ export function sourceLabel(citation) {
   return citation.page ? `${citation.source}, p. ${citation.page}` : citation.source;
 }
 
+/** Format an answer and its cited sources as plain text for copying. */
+export function formatCopyText(answer, citations = []) {
+  const entries =
+    citations instanceof Map
+      ? [...citations.entries()].sort((a, b) => a[0] - b[0])
+      : citations.map((c, i) => [i + 1, c]);
+  if (!entries.length) return answer;
+  const sources = entries.map(([index, citation]) => `[${index}] ${sourceLabel(citation)}`);
+  return `${answer}\n\n${sources.join("\n")}`;
+}
+
 /** The source as an http(s) URL to link to, or null for file names and other schemes. */
 export function sourceHref(source) {
   let url;
