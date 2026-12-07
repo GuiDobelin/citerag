@@ -47,7 +47,9 @@ cp .env.example .env          # add your ANTHROPIC_API_KEY
 docker compose up --build
 ```
 
-The API is now at http://localhost:8000, with interactive docs at http://localhost:8000/docs.
+Open http://localhost:8000 for a minimal web chat that streams answers with their citations
+(the API key field is only needed when `CITERAG_API_KEYS` is set). The API is at
+http://localhost:8000, with interactive docs at http://localhost:8000/docs.
 Supported uploads are PDF, DOCX, Markdown, plain text and HTML. For Word files, the body text,
 tables and text boxes are indexed; headers, footers, footnotes and comments are not (yet).
 
@@ -350,6 +352,7 @@ All settings are environment variables (or entries in `.env`).
 | `CITERAG_RERANK_CANDIDATES` | `20`                    | Chunks the reranker rescores (at least `top_k`). |
 | `CITERAG_MAX_UPLOAD_MB`    | `25`                     | Size limit for uploads and downloaded URLs.      |
 | `CITERAG_API_KEYS`         |                          | `tenant:key` entries; empty means no authentication. See [Authentication](#authentication). |
+| `CITERAG_UI`               | `true`                   | Serve the web UI at `/ui` (and redirect `/` to it). Its API calls still need a key. |
 | `CITERAG_TENANT`           | `default`                | Tenant the CLI works on, like `--tenant`. Read from the environment only, not `.env`. |
 | `CITERAG_ALLOW_PRIVATE_URLS` | `false`                | Allow URLs on private or internal addresses.     |
 | `CITERAG_URL_TIMEOUT`      | `10`                     | Seconds allowed to download a URL, redirects included. |

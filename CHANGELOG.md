@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A minimal web UI at `/ui` (`/` redirects there): ask a question and watch the answer stream
+  in, with `[n]` markers linked to the cited passages. Plain HTML, CSS and JavaScript shipped
+  in the package, with no build step and a strict Content-Security-Policy. The page itself is
+  public; its API calls use the key typed into it. `CITERAG_UI=false` turns it off (#78).
 - `CITERAG_MAX_PENDING_JOBS_PER_TENANT`: an optional cap on one tenant's queued plus running
   ingestion jobs, so a burst from one tenant can't fill the shared queue. A tenant at its cap
   gets `429 Too Many Requests` with `Retry-After`; the global cap still answers `503` (#75).
