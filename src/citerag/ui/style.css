@@ -191,6 +191,20 @@ button.stop {
   background: var(--muted);
 }
 
+button.copy {
+  margin-top: 0.75rem;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.85rem;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+button.copy:hover {
+  color: var(--text);
+  border-color: var(--muted);
+}
+
 footer {
   padding: 0.5rem 1rem 1rem;
   color: var(--muted);

@@ -6,6 +6,7 @@ import {
   authHeaders,
   createSSEParser,
   errorMessage,
+  formatCopyText,
   sourceHref,
   sourceLabel,
   splitMarkers,
@@ -112,4 +113,32 @@ test("auth headers carry a trimmed Bearer key, or nothing", () => {
   assert.deepEqual(authHeaders(" k1 "), { Authorization: "Bearer k1" });
   assert.deepEqual(authHeaders(""), {});
   assert.deepEqual(authHeaders(null), {});
+});
+
+test("formats copied answer with numbered sources", () => {
+  const citations = [
+    { source: "a.pdf", page: 3 },
+    { source: "b.md", page: null },
+  ];
+  assert.equal(
+    formatCopyText("Answer [1][2].", citations),
+    "Answer [1][2].\n\n[1] a.pdf, p. 3\n[2] b.md",
+  );
+});
+
+test("formats copied answer from a citation Map in index order", () => {
+  const citations = new Map([
+    [2, { source: "b.md", page: null }],
+    [1, { source: "a.pdf", page: 3 }],
+  ]);
+  assert.equal(
+    formatCopyText("Answer [1][2].", citations),
+    "Answer [1][2].\n\n[1] a.pdf, p. 3\n[2] b.md",
+  );
+});
+
+test("formats copied answer without sources when there are no citations", () => {
+  assert.equal(formatCopyText("No citations.", []), "No citations.");
+  assert.equal(formatCopyText("No citations.", new Map()), "No citations.");
+  assert.equal(formatCopyText("No citations."), "No citations.");
 });
