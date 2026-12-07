@@ -27,7 +27,8 @@
 
     <form id="ask" class="bar">
       <label for="question" class="visually-hidden">Question</label>
-      <textarea id="question" rows="2" maxlength="4000" required
+      <!-- Not `required`: the box is empty while an answer streams, and that would block Stop. -->
+      <textarea id="question" rows="2" maxlength="4000"
                 placeholder="Ask about your documents…"></textarea>
       <button id="submit" type="submit">Ask</button>
     </form>

@@ -94,30 +94,34 @@ class Turn {
     this.sources.append(item);
   }
 
-  handle({ event, data }) {
+  handle(event) {
     if (this.finished) return;
-    let payload;
     try {
-      payload = JSON.parse(data);
+      this.apply(event);
     } catch {
+      // Bad JSON or an unexpected shape: say so rather than blaming the network.
       this.fail("The server sent a malformed event.");
       this.finished = true;
-      return;
     }
+    this.render();
+  }
+
+  apply({ event, data }) {
+    const payload = JSON.parse(data);
     if (event === "delta") {
       this.text += payload.text;
     } else if (event === "citation") {
       this.addCitation(payload.index, payload.citation);
     } else if (event === "done") {
       // The final answer is authoritative: replace whatever was streamed.
-      this.text = payload.answer;
+      if (typeof payload.answer !== "string") throw new TypeError("done without an answer");
       payload.citations.forEach((citation, i) => this.addCitation(i + 1, citation));
+      this.text = payload.answer;
       this.finished = true;
     } else if (event === "error") {
       this.fail(payload.detail || "The answer could not be completed.");
       this.finished = true;
     }
-    this.render();
   }
 
   fail(message) {
@@ -194,9 +198,10 @@ form.addEventListener("submit", (event) => {
 
 question.addEventListener("keydown", (event) => {
   // Enter sends, Shift+Enter adds a line, like most chat apps.
+  // While an answer streams, Enter does nothing: only the Stop button aborts it.
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
-    form.requestSubmit();
+    if (!controller) form.requestSubmit();
   }
 });
 

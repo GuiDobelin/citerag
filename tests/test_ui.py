@@ -50,9 +50,20 @@ class Refs(HTMLParser):
 def test_root_redirects_to_ui(ui_client):
     r = ui_client.get("/", follow_redirects=False)
     assert r.status_code == 307
-    assert r.headers["location"] == "ui/"
+    assert r.headers["location"] == "/ui/"
     assert ui_client.get("/").url.path == "/ui/"
     assert ui_client.get("/ui").url.path == "/ui/"
+
+
+def test_root_redirect_keeps_the_proxy_prefix(rag):
+    client = TestClient(create_app(ui=True), root_path="/rag")
+    assert client.get("/rag/", follow_redirects=False).headers["location"] == "/rag/ui/"
+    # "/rag" first gets a trailing slash from Starlette, then the same redirect.
+    for path in ("/", "/rag", "/rag/"):
+        r = client.get(path)
+        assert r.status_code == 200, path
+        assert r.url.path == "/rag/ui/", path
+        assert all("/rag/" in h.headers["location"] for h in r.history), path
 
 
 def test_page_and_assets_are_served_without_a_key(ui_client):
@@ -96,7 +107,11 @@ def test_ui_does_not_open_the_api(ui_client):
 
 def test_unknown_ui_file_is_404(ui_client):
     assert ui_client.get("/ui/missing.js").status_code == 404
-    assert ui_client.get("/ui/../api.py").status_code == 404
+    # Encoded, so the client sends the dots instead of normalising them away.
+    for path in ("/ui/%2e%2e/api.py", "/ui/..%2fapi.py", "/ui/%2e%2e%2fconfig.py"):
+        r = ui_client.get(path)
+        assert r.status_code == 404, path
+        assert "def " not in r.text
 
 
 def test_ui_can_be_disabled(rag):
