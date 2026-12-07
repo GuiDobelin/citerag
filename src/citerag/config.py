@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     # `tenant:key` entries separated by commas or newlines; keys in plain text or as
     # `sha256:<hex>`. Empty means no authentication, with everything in the default tenant.
     api_keys: SecretStr = SecretStr("")
+    # The web UI at /ui. It is static and holds no data: its API calls still need a key.
+    ui: bool = True
 
     # URL ingestion. Private, loopback and link-local addresses are refused unless allowed.
     allow_private_urls: bool = False
