@@ -1,10 +1,12 @@
 import json
 import logging
+import mimetypes
 import threading
 from collections.abc import AsyncIterator, Callable, Iterable, Iterator
 from contextlib import asynccontextmanager
 from functools import lru_cache
 from itertools import chain
+from pathlib import Path
 
 from fastapi import (
     APIRouter,
@@ -16,9 +18,12 @@ from fastapi import (
     Request,
     UploadFile,
 )
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.responses import Response
+from starlette.types import Scope
 
 from citerag import __version__
 from citerag.auth import DEFAULT_TENANT, KeyRing
@@ -284,7 +289,36 @@ def ingest_logged(rag: RAG, url: str) -> DocumentInfo:
         raise
 
 
-def create_app() -> FastAPI:
+UI_DIR = Path(__file__).parent / "ui"
+
+# The UI only loads its own files and talks to its own origin. Answers and quotes come from
+# documents and the model, so the page renders them as text; the policy is the second line.
+UI_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+        "img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    # Revalidate (cheaply, by ETag) so an upgraded server never runs with stale scripts.
+    "Cache-Control": "no-cache",
+}
+
+# Some systems map .js to text/plain, which browsers refuse to run as a module.
+mimetypes.add_type("text/javascript", ".js")
+
+
+class UIFiles(StaticFiles):
+    """The web UI's static files, served with `UI_HEADERS`."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        response.headers.update(UI_HEADERS)
+        return response
+
+
+def create_app(ui: bool | None = None) -> FastAPI:
+    """Build the API. `ui` serves the web UI at /ui; it defaults to `CITERAG_UI`."""
     app = FastAPI(
         title="citerag",
         version=__version__,
@@ -438,6 +472,15 @@ def create_app() -> FastAPI:
         )
 
     app.include_router(api)
+
+    if get_settings().ui if ui is None else ui:
+
+        @app.get("/", include_in_schema=False)
+        def root() -> RedirectResponse:
+            # Relative, so the redirect stays under a proxy's path prefix.
+            return RedirectResponse("ui/")
+
+        app.mount("/ui", UIFiles(directory=UI_DIR, html=True), name="ui")
     return app
 
 

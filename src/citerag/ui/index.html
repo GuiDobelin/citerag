@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>citerag</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header class="bar">
+      <h1>citerag</h1>
+      <label class="key">
+        <span>API key</span>
+        <input id="api-key" type="password" autocomplete="off" spellcheck="false"
+               placeholder="only if the server requires one" />
+      </label>
+    </header>
+
+    <main>
+      <p id="empty" class="hint">
+        Ask a question about the indexed documents. Answers cite their sources as
+        <span class="marker-sample">[1]</span>; open a marker to see the exact passage.
+      </p>
+      <ol id="conversation" aria-live="polite"></ol>
+    </main>
+
+    <form id="ask" class="bar">
+      <label for="question" class="visually-hidden">Question</label>
+      <textarea id="question" rows="2" maxlength="4000" required
+                placeholder="Ask about your documents…"></textarea>
+      <button id="submit" type="submit">Ask</button>
+    </form>
+
+    <footer><a href="../docs">API docs</a> · <span id="version"></span></footer>
+  </body>
+</html>

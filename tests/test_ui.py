@@ -1,0 +1,140 @@
+import shutil
+import subprocess
+import zipfile
+from html.parser import HTMLParser
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from citerag.api import UI_DIR, create_app, get_keyring, get_rag, get_settings
+from citerag.auth import KeyRing
+
+JS_TESTS = Path(__file__).parent / "js"
+
+
+@pytest.fixture
+def ui_client(rag):
+    app = create_app(ui=True)
+    app.dependency_overrides[get_rag] = lambda: rag
+    app.dependency_overrides[get_keyring] = lambda: KeyRing.parse("acme:" + "k" * 32)
+    return TestClient(app)
+
+
+class Refs(HTMLParser):
+    """Collects inline scripts and styles, and the local files the page references."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.files: list[str] = []
+        self.inline: list[str] = []
+        self._tag: str | None = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        self._tag = tag
+        if any(name.startswith("on") for name in attrs):
+            self.inline.append(f"<{tag}> event handler")
+        if tag == "style" or "style" in attrs:
+            self.inline.append(f"<{tag}> style")
+        if tag == "script" and attrs.get("src"):
+            self.files.append(attrs["src"])
+        if tag == "link" and attrs.get("rel") == "stylesheet":
+            self.files.append(attrs["href"])
+
+    def handle_data(self, data):
+        if self._tag == "script" and data.strip():
+            self.inline.append("inline <script>")
+
+
+def test_root_redirects_to_ui(ui_client):
+    r = ui_client.get("/", follow_redirects=False)
+    assert r.status_code == 307
+    assert r.headers["location"] == "ui/"
+    assert ui_client.get("/").url.path == "/ui/"
+    assert ui_client.get("/ui").url.path == "/ui/"
+
+
+def test_page_and_assets_are_served_without_a_key(ui_client):
+    page = ui_client.get("/ui/")
+    assert page.status_code == 200
+    assert page.headers["content-type"].startswith("text/html")
+
+    refs = Refs()
+    refs.feed(page.text)
+    assert sorted(refs.files) == ["app.js", "style.css"]
+    types = {"app.js": "text/javascript", "lib.js": "text/javascript", "style.css": "text/css"}
+    for name, content_type in types.items():
+        r = ui_client.get(f"/ui/{name}")
+        assert r.status_code == 200, name
+        assert r.headers["content-type"].startswith(content_type), name
+
+
+def test_ui_is_locked_down_by_headers(ui_client):
+    for path in ("/ui/", "/ui/app.js", "/ui/style.css"):
+        headers = ui_client.get(path).headers
+        csp = headers["content-security-policy"]
+        assert "default-src 'none'" in csp and "script-src 'self'" in csp
+        assert "unsafe-inline" not in csp and "frame-ancestors 'none'" in csp
+        assert headers["x-content-type-options"] == "nosniff"
+        assert headers["cache-control"] == "no-cache"
+
+
+def test_page_has_nothing_inline_that_the_csp_would_block(ui_client):
+    # script-src/style-src 'self' would silently block inline code, breaking the page.
+    refs = Refs()
+    refs.feed(ui_client.get("/ui/").text)
+    assert refs.inline == []
+
+
+def test_ui_does_not_open_the_api(ui_client):
+    assert ui_client.post("/query/stream", json={"question": "x"}).status_code == 401
+    assert ui_client.get("/documents").status_code == 401
+    headers = {"Authorization": "Bearer " + "k" * 32}
+    assert ui_client.get("/documents", headers=headers).status_code == 200
+
+
+def test_unknown_ui_file_is_404(ui_client):
+    assert ui_client.get("/ui/missing.js").status_code == 404
+    assert ui_client.get("/ui/../api.py").status_code == 404
+
+
+def test_ui_can_be_disabled(rag):
+    client = TestClient(create_app(ui=False))
+    assert client.get("/ui/").status_code == 404
+    assert client.get("/", follow_redirects=False).status_code == 404
+
+
+def test_ui_setting_is_the_default(monkeypatch):
+    get_settings.cache_clear()
+    try:
+        monkeypatch.setenv("CITERAG_UI", "false")
+        assert TestClient(create_app()).get("/ui/").status_code == 404
+        get_settings.cache_clear()
+        monkeypatch.setenv("CITERAG_UI", "true")
+        assert TestClient(create_app()).get("/ui/").status_code == 200
+    finally:
+        get_settings.cache_clear()
+
+
+def test_ui_is_not_in_the_openapi_schema(ui_client):
+    paths = ui_client.get("/openapi.json").json()["paths"]
+    assert "/" not in paths and not any(p.startswith("/ui") for p in paths)
+
+
+def test_ui_files_are_in_the_wheel(tmp_path):
+    from hatchling.builders.wheel import WheelBuilder
+
+    root = Path(__file__).parents[1]
+    [wheel] = WheelBuilder(str(root)).build(directory=str(tmp_path), versions=["standard"])
+    names = set(zipfile.ZipFile(wheel).namelist())
+    for path in UI_DIR.iterdir():
+        assert f"citerag/ui/{path.name}" in names
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
+def test_javascript_unit_tests():
+    tests = sorted(str(p) for p in JS_TESTS.glob("*.test.mjs"))
+    assert tests
+    result = subprocess.run(["node", "--test", *tests], capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stdout + result.stderr
