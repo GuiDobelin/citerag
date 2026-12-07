@@ -476,9 +476,10 @@ def create_app(ui: bool | None = None) -> FastAPI:
     if get_settings().ui if ui is None else ui:
 
         @app.get("/", include_in_schema=False)
-        def root() -> RedirectResponse:
-            # Relative, so the redirect stays under a proxy's path prefix.
-            return RedirectResponse("ui/")
+        def root(request: Request) -> RedirectResponse:
+            # A path under the proxy prefix, like the job `Location`: a relative "ui/" would
+            # leave the prefix when the client asks for "/prefix" without a trailing slash.
+            return RedirectResponse(request.scope.get("root_path", "").rstrip("/") + "/ui/")
 
         app.mount("/ui", UIFiles(directory=UI_DIR, html=True), name="ui")
     return app
