@@ -67,8 +67,11 @@ export function splitMarkers(text, known) {
   return parts;
 }
 
-/** A readable message for a failed API response; `body` is the parsed JSON body or null. */
-export function errorMessage(status, body) {
+/**
+ * A readable message for a failed API response; `body` is the parsed JSON body or null and
+ * `retryAfter` the raw `Retry-After` header, if any.
+ */
+export function errorMessage(status, body, retryAfter = null) {
   const detail = body && body.detail;
   let message;
   if (typeof detail === "string" && detail) {
@@ -80,7 +83,69 @@ export function errorMessage(status, body) {
     message = `Request failed (HTTP ${status}).`;
   }
   if (status === 401) message += " Enter a valid API key above.";
+  const seconds = Number(retryAfter);
+  if (retryAfter && Number.isInteger(seconds) && seconds > 0) {
+    message += ` Try again in ${seconds} s.`;
+  }
   return message;
+}
+
+/** "1 chunk", "12 chunks". */
+export function chunkCount(n) {
+  return `${n} ${n === 1 ? "chunk" : "chunks"}`;
+}
+
+export const JOB_DONE = new Set(["succeeded", "failed"]);
+
+/**
+ * Poll an ingestion job until it finishes, and return the finished job.
+ *
+ * `getJob()` fetches the job's current state (it throws if the request fails, which ends the
+ * polling); `onUpdate(job)` is called for every state seen, including the first and the last.
+ * The wait between requests starts at `delay` ms and grows by half up to `maxDelay`, so a
+ * long ingestion does not hammer the server. `sleep(ms, signal)` is injectable for tests, and
+ * aborting `signal` stops the polling with its reason.
+ */
+export async function pollJob(
+  getJob,
+  { onUpdate = () => {}, sleep = wait, signal = null, delay = 500, maxDelay = 3000 } = {},
+) {
+  for (;;) {
+    signal?.throwIfAborted();
+    const job = await getJob();
+    if (!job || typeof job.status !== "string") throw new TypeError("not a job");
+    onUpdate(job);
+    if (JOB_DONE.has(job.status)) return job;
+    await sleep(delay, signal);
+    delay = Math.min(delay * 1.5, maxDelay);
+  }
+}
+
+function wait(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/** What a job's state means for the person who submitted it: `{state, message}`. */
+export function jobStatus(job) {
+  if (job.status === "succeeded") {
+    const chunks = job.result ? chunkCount(job.result.chunks) : "done";
+    return { state: "ok", message: `Indexed (${chunks}).` };
+  }
+  if (job.status === "failed") {
+    return { state: "error", message: job.error || "Ingestion failed." };
+  }
+  return { state: "pending", message: job.status === "running" ? "Indexing…" : "Queued…" };
 }
 
 /** A label for a cited source: "source, p. N" or just the source. */
