@@ -47,8 +47,10 @@ cp .env.example .env          # add your ANTHROPIC_API_KEY
 docker compose up --build
 ```
 
-Open http://localhost:8000 for a minimal web chat that streams answers with their citations
-(the API key field is only needed when `CITERAG_API_KEYS` is set). The API is at
+Open http://localhost:8000 for a minimal web UI: a chat that streams answers with their
+citations, and a **Documents** panel to add files (picker or drag and drop) and web pages, follow
+their ingestion, and delete documents. The API key field is only needed when `CITERAG_API_KEYS`
+is set; with several tenants, the key decides whose documents you see. The API is at
 http://localhost:8000, with interactive docs at http://localhost:8000/docs.
 Supported uploads are PDF, DOCX, Markdown, plain text and HTML. For Word files, the body text,
 tables and text boxes are indexed; headers, footers, footnotes and comments are not (yet).
