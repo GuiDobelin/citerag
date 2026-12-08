@@ -256,8 +256,33 @@ test("job states read as pending, ok or an error with the server's message", () 
     state: "error",
     message: "No text could be extracted.",
   });
+  assert.deepEqual(jobStatus({ status: "succeeded", result: null }), {
+    state: "ok",
+    message: "Indexed.",
+  });
   assert.deepEqual(jobStatus({ status: "failed", error: null }), {
     state: "error",
     message: "Ingestion failed.",
   });
+});
+
+test("polling starts from the job the 202 returned, waiting before the first request", async () => {
+  const fake = fakeJob([{ status: "succeeded", result: null }]);
+  const seen = [];
+  const job = await pollJob(fake.getJob, {
+    initial: { status: "queued" },
+    sleep: fake.sleep,
+    onUpdate: (j) => seen.push(j.status),
+  });
+  assert.equal(job.status, "succeeded");
+  assert.deepEqual(seen, ["queued", "succeeded"]);
+  assert.deepEqual(fake.sleeps, [500]);
+  assert.equal(fake.calls, 1);
+});
+
+test("polling an initial job that already finished makes no request", async () => {
+  const fake = fakeJob([{ status: "running" }]);
+  const job = await pollJob(fake.getJob, { initial: { status: "failed", error: "x" } });
+  assert.equal(job.error, "x");
+  assert.equal(fake.calls, 0);
 });

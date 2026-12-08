@@ -6,11 +6,14 @@ export const apiKey = document.getElementById("api-key");
 // API paths are relative to the page, so the UI also works behind a proxy prefix.
 export const apiUrl = (path) => new URL(`../${path}`, document.baseURI);
 
-/** `fetch` an API path with the API key. Rejects only on network errors, like `fetch`. */
-export function request(path, init = {}) {
+/**
+ * `fetch` an API path with the API key: the one in the field, or `key` to keep using the key
+ * a job was submitted with. Rejects only on network errors, like `fetch`.
+ */
+export function request(path, init = {}, key = apiKey.value) {
   return fetch(apiUrl(path), {
     ...init,
-    headers: { ...(init.headers || {}), ...authHeaders(apiKey.value) },
+    headers: { ...(init.headers || {}), ...authHeaders(key) },
   });
 }
 
@@ -35,8 +38,8 @@ export async function readError(response) {
 }
 
 /** `request` that resolves to the parsed JSON body (null for 204) or throws an ApiError. */
-export async function requestJSON(path, init) {
-  const response = await request(path, init);
+export async function requestJSON(path, init, key) {
+  const response = await request(path, init, key);
   if (!response.ok) throw new ApiError(await readError(response), response.status);
   return response.status === 204 ? null : response.json();
 }

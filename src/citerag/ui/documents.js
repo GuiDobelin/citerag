@@ -62,6 +62,7 @@ export function initDocuments() {
   function documentRow(doc) {
     const row = el("li", "doc");
     const remove = el("button", "secondary", "Delete");
+    const problem = el("p", "error");
     remove.type = "button";
     remove.setAttribute("aria-label", `Delete ${doc.source}`);
     remove.addEventListener("click", async () => {
@@ -69,13 +70,15 @@ export function initDocuments() {
         return;
       }
       remove.disabled = true;
+      problem.remove();
       try {
         await requestJSON(`documents/${encodeURIComponent(doc.doc_id)}`, { method: "DELETE" });
       } catch (error) {
         // A 404 means it is already gone; the refresh below shows that.
         if (!(error instanceof ApiError && error.status === 404)) {
           remove.disabled = false;
-          row.append(el("p", "error", describe(error)));
+          problem.textContent = describe(error);
+          row.append(problem);
           return;
         }
       }
@@ -111,14 +114,18 @@ export function initDocuments() {
    */
   async function track(name, submit) {
     const row = uploadRow(name);
+    // Jobs belong to a tenant: keep polling with the key the job was submitted with, even if
+    // the field changes meanwhile, or the job would look missing.
+    const key = apiKey.value;
     let job;
     try {
-      job = await submit();
+      job = await submit(key);
     } catch (error) {
       row.set({ state: "error", message: describe(error) });
       return;
     }
-    pollJob(() => requestJSON(`jobs/${encodeURIComponent(job.id)}`), {
+    pollJob(() => requestJSON(`jobs/${encodeURIComponent(job.id)}`, {}, key), {
+      initial: job,
       onUpdate: (current) => row.set(jobStatus(current)),
     })
       .then((done) => {
@@ -133,7 +140,9 @@ export function initDocuments() {
     for (const file of files) {
       const body = new FormData();
       body.append("file", file, file.name);
-      await track(file.name, () => requestJSON("documents?wait=false", { method: "POST", body }));
+      await track(file.name, (key) =>
+        requestJSON("documents?wait=false", { method: "POST", body }, key),
+      );
     }
   }
 
@@ -149,12 +158,16 @@ export function initDocuments() {
     const url = urlInput.value.trim();
     if (!url) return;
     urlInput.value = "";
-    track(url, () =>
-      requestJSON("documents/url", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url, wait: false }),
-      }),
+    track(url, (key) =>
+      requestJSON(
+        "documents/url",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url, wait: false }),
+        },
+        key,
+      ),
     );
   });
 
@@ -174,7 +187,20 @@ export function initDocuments() {
     if (!hasFiles(event)) return;
     event.preventDefault();
     document.body.classList.remove("dragging");
-    uploadFiles([...event.dataTransfer.files]);
+    // A dropped folder shows up as a file that can't be read; say so instead of failing
+    // with a network error. (Entries must be read now: the data is gone after the event.)
+    const items = [...event.dataTransfer.items].filter((item) => item.kind === "file");
+    const files = [];
+    [...event.dataTransfer.files].forEach((file, i) => {
+      if (items[i]?.webkitGetAsEntry?.()?.isDirectory) {
+        const message = "Folders can't be added; drop the files in it.";
+        uploadRow(file.name).set({ state: "error", message });
+      } else {
+        files.push(file);
+      }
+    });
+    panel.open = true;
+    uploadFiles(files);
   });
 
   // Load the list when the panel is opened, and again when the key (the tenant) changes.
