@@ -165,7 +165,7 @@ main {
   color: var(--error);
 }
 
-form {
+#ask {
   position: sticky;
   bottom: 0;
   background: var(--bg);
@@ -203,6 +203,117 @@ button.copy {
 button.copy:hover {
   color: var(--text);
   border-color: var(--muted);
+}
+
+button.secondary,
+button.dismiss {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.85rem;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+button.secondary:hover,
+button.dismiss:hover {
+  color: var(--text);
+  border-color: var(--muted);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.documents {
+  border-bottom: 1px solid var(--border);
+  padding: 0.5rem 1rem;
+}
+
+.documents summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.75rem 0 0.25rem;
+}
+
+.add {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.add button {
+  padding: 0.4rem 1rem;
+}
+
+#url {
+  flex: 1;
+  min-width: 12rem;
+}
+
+.uploads,
+.doc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.9rem;
+}
+
+.uploads:empty {
+  display: none;
+}
+
+.upload,
+.doc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+  padding: 0.3rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.upload-name,
+.doc-source {
+  /* A basis rather than 0, so a long status wraps to its own line instead of squeezing this. */
+  flex: 1 1 14rem;
+  overflow-wrap: anywhere;
+}
+
+a.doc-source {
+  color: var(--accent);
+}
+
+.upload-status,
+.doc-chunks {
+  color: var(--muted);
+}
+
+.upload.ok .upload-status {
+  color: var(--accent);
+}
+
+.upload.error .upload-status,
+.doc .error {
+  color: var(--error);
+  margin: 0;
+}
+
+.doc .error {
+  flex-basis: 100%;
+}
+
+body.dragging {
+  outline: 3px dashed var(--accent);
+  outline-offset: -6px;
 }
 
 footer {

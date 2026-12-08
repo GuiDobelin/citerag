@@ -1,3 +1,4 @@
+import re
 import shutil
 import subprocess
 import zipfile
@@ -74,7 +75,8 @@ def test_page_and_assets_are_served_without_a_key(ui_client):
     refs = Refs()
     refs.feed(page.text)
     assert sorted(refs.files) == ["app.js", "style.css"]
-    types = {"app.js": "text/javascript", "lib.js": "text/javascript", "style.css": "text/css"}
+    types = {name: "text/javascript" for name in ("app.js", "api.js", "documents.js", "lib.js")}
+    types["style.css"] = "text/css"
     for name, content_type in types.items():
         r = ui_client.get(f"/ui/{name}")
         assert r.status_code == 200, name
@@ -96,6 +98,17 @@ def test_page_has_nothing_inline_that_the_csp_would_block(ui_client):
     refs = Refs()
     refs.feed(ui_client.get("/ui/").text)
     assert refs.inline == []
+
+
+def test_every_element_the_scripts_look_up_is_on_the_page():
+    # A renamed id would only fail in the browser, as a TypeError on null.
+    page = (UI_DIR / "index.html").read_text()
+    ids = set(re.findall(r'\bid="([^"]+)"', page))
+    used = set()
+    for script in UI_DIR.glob("*.js"):
+        used |= set(re.findall(r'(?:\$|getElementById)\("([^"]+)"\)', script.read_text()))
+    assert {"api-key", "conversation", "documents", "doc-list", "files"} <= used
+    assert used - ids == set()
 
 
 def test_ui_does_not_open_the_api(ui_client):
