@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in, with `[n]` markers linked to the cited passages. Plain HTML, CSS and JavaScript shipped
   in the package, with no build step and a strict Content-Security-Policy. The page itself is
   public; its API calls use the key typed into it. `CITERAG_UI=false` turns it off (#78).
+- A documents panel in the web UI: list the tenant's documents and delete them, and add files
+  (picker or drag and drop, several at once) and URLs as background jobs, with each one's
+  progress and the API's error message (#79).
+- A Copy button under each finished answer that copies it with its numbered sources (#81).
 - `CITERAG_MAX_PENDING_JOBS_PER_TENANT`: an optional cap on one tenant's queued plus running
   ingestion jobs, so a burst from one tenant can't fill the shared queue. A tenant at its cap
   gets `429 Too Many Requests` with `Retry-After`; the global cap still answers `503` (#75).
