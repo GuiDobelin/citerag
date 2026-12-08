@@ -4,9 +4,12 @@ import { test } from "node:test";
 
 import {
   authHeaders,
+  chunkCount,
   createSSEParser,
   errorMessage,
   formatCopyText,
+  jobStatus,
+  pollJob,
   sourceHref,
   sourceLabel,
   splitMarkers,
@@ -141,4 +144,120 @@ test("formats copied answer without sources when there are no citations", () => 
   assert.equal(formatCopyText("No citations.", []), "No citations.");
   assert.equal(formatCopyText("No citations.", new Map()), "No citations.");
   assert.equal(formatCopyText("No citations."), "No citations.");
+});
+
+test("error messages mention Retry-After when it is a number of seconds", () => {
+  const body = { detail: "Too many pending ingestion jobs." };
+  assert.equal(
+    errorMessage(429, body, "5"),
+    "Too many pending ingestion jobs. Try again in 5 s.",
+  );
+  assert.equal(errorMessage(503, body, null), "Too many pending ingestion jobs.");
+  // An HTTP date or junk is not worth a countdown.
+  assert.equal(errorMessage(503, body, "Wed, 21 Oct 2026 07:28:00 GMT"), body.detail);
+  assert.equal(errorMessage(503, body, "0"), body.detail);
+  assert.equal(errorMessage(503, body, "1.5"), body.detail);
+});
+
+test("chunk counts are pluralised", () => {
+  assert.equal(chunkCount(0), "0 chunks");
+  assert.equal(chunkCount(1), "1 chunk");
+  assert.equal(chunkCount(12), "12 chunks");
+});
+
+/** A fake job endpoint that walks through `states`, recording the sleeps between calls. */
+function fakeJob(states) {
+  const sleeps = [];
+  let calls = 0;
+  return {
+    sleeps,
+    get calls() {
+      return calls;
+    },
+    getJob: async () => states[Math.min(calls++, states.length - 1)],
+    sleep: async (ms) => {
+      sleeps.push(ms);
+    },
+  };
+}
+
+test("polling follows a job until it succeeds, backing off", async () => {
+  const result = { doc_id: "d1", source: "a.pdf", chunks: 3 };
+  const fake = fakeJob([
+    { status: "queued" },
+    { status: "running" },
+    { status: "running" },
+    { status: "running" },
+    { status: "running" },
+    { status: "running" },
+    { status: "succeeded", result },
+  ]);
+  const seen = [];
+  const job = await pollJob(fake.getJob, {
+    sleep: fake.sleep,
+    onUpdate: (j) => seen.push(j.status),
+  });
+  assert.deepEqual(job, { status: "succeeded", result });
+  assert.deepEqual(seen, ["queued", ...Array(5).fill("running"), "succeeded"]);
+  assert.deepEqual(fake.sleeps, [500, 750, 1125, 1687.5, 2531.25, 3000]);
+});
+
+test("polling stops at a failed job without sleeping again", async () => {
+  const fake = fakeJob([
+    { status: "queued" },
+    { status: "failed", error: "Unsupported file type" },
+  ]);
+  const job = await pollJob(fake.getJob, { sleep: fake.sleep });
+  assert.equal(job.error, "Unsupported file type");
+  assert.equal(fake.calls, 2);
+  assert.deepEqual(fake.sleeps, [500]);
+});
+
+test("polling a job that is already finished makes one request", async () => {
+  const fake = fakeJob([{ status: "succeeded", result: null }]);
+  await pollJob(fake.getJob, { sleep: fake.sleep });
+  assert.equal(fake.calls, 1);
+  assert.deepEqual(fake.sleeps, []);
+});
+
+test("polling ends when a request fails or returns something else", async () => {
+  const failing = async () => {
+    throw new Error("Job not found or expired.");
+  };
+  await assert.rejects(pollJob(failing, { sleep: async () => {} }), /Job not found/);
+  await assert.rejects(pollJob(async () => ({}), { sleep: async () => {} }), TypeError);
+  await assert.rejects(pollJob(async () => null, { sleep: async () => {} }), TypeError);
+});
+
+test("polling can be aborted while waiting, with the real timer", async () => {
+  const controller = new AbortController();
+  const fake = fakeJob([{ status: "running" }]);
+  const polling = pollJob(fake.getJob, { signal: controller.signal, delay: 60_000 });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  controller.abort(new Error("page closed"));
+  await assert.rejects(polling, /page closed/);
+  assert.equal(fake.calls, 1);
+});
+
+test("polling with an already aborted signal makes no request", async () => {
+  const fake = fakeJob([{ status: "running" }]);
+  await assert.rejects(pollJob(fake.getJob, { signal: AbortSignal.abort() }));
+  assert.equal(fake.calls, 0);
+});
+
+test("job states read as pending, ok or an error with the server's message", () => {
+  assert.deepEqual(jobStatus({ status: "queued" }), { state: "pending", message: "Queued…" });
+  assert.deepEqual(jobStatus({ status: "running" }), { state: "pending", message: "Indexing…" });
+  assert.deepEqual(
+    jobStatus({ status: "succeeded", result: { doc_id: "d", source: "a.md", chunks: 1 } }),
+    { state: "ok", message: "Indexed (1 chunk)." },
+  );
+  assert.deepEqual(jobStatus({ status: "failed", error: "No text could be extracted." }), {
+    state: "error",
+    message: "No text could be extracted.",
+  });
+  assert.deepEqual(jobStatus({ status: "failed", error: null }), {
+    state: "error",
+    message: "Ingestion failed.",
+  });
 });
