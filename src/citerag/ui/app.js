@@ -129,14 +129,17 @@ class Turn {
   addCopyButton() {
     const button = el("button", "copy", "Copy");
     button.type = "button";
+    // A title, not an aria-label, so screen readers still hear "Copied" / "Copy failed".
+    button.title = "Copy answer and sources";
     let timer = null;
     button.addEventListener("click", async () => {
       try {
+        // navigator.clipboard is undefined outside secure contexts (plain HTTP, not localhost).
         await navigator.clipboard.writeText(formatCopyText(this.text, this.citations));
+        button.textContent = "Copied";
       } catch {
-        return;
+        button.textContent = "Copy failed";
       }
-      button.textContent = "Copied";
       clearTimeout(timer);
       timer = setTimeout(() => {
         button.textContent = "Copy";
