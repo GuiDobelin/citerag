@@ -100,6 +100,8 @@ export const JOB_DONE = new Set(["succeeded", "failed"]);
 /**
  * Poll an ingestion job until it finishes, and return the finished job.
  *
+ * `initial` is the job as the 202 response returned it, if known: it is reported first and
+ * the first request waits one delay instead of asking again straight away.
  * `getJob()` fetches the job's current state (it throws if the request fails, which ends the
  * polling); `onUpdate(job)` is called for every state seen, including the first and the last.
  * The wait between requests starts at `delay` ms and grows by half up to `maxDelay`, so a
@@ -108,16 +110,25 @@ export const JOB_DONE = new Set(["succeeded", "failed"]);
  */
 export async function pollJob(
   getJob,
-  { onUpdate = () => {}, sleep = wait, signal = null, delay = 500, maxDelay = 3000 } = {},
+  {
+    initial = null,
+    onUpdate = () => {},
+    sleep = wait,
+    signal = null,
+    delay = 500,
+    maxDelay = 3000,
+  } = {},
 ) {
+  let job = initial;
   for (;;) {
     signal?.throwIfAborted();
-    const job = await getJob();
+    if (job === null) job = await getJob();
     if (!job || typeof job.status !== "string") throw new TypeError("not a job");
     onUpdate(job);
     if (JOB_DONE.has(job.status)) return job;
     await sleep(delay, signal);
     delay = Math.min(delay * 1.5, maxDelay);
+    job = null;
   }
 }
 
@@ -139,8 +150,8 @@ function wait(ms, signal) {
 /** What a job's state means for the person who submitted it: `{state, message}`. */
 export function jobStatus(job) {
   if (job.status === "succeeded") {
-    const chunks = job.result ? chunkCount(job.result.chunks) : "done";
-    return { state: "ok", message: `Indexed (${chunks}).` };
+    const chunks = job.result ? ` (${chunkCount(job.result.chunks)})` : "";
+    return { state: "ok", message: `Indexed${chunks}.` };
   }
   if (job.status === "failed") {
     return { state: "error", message: job.error || "Ingestion failed." };
