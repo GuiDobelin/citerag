@@ -17,6 +17,25 @@
       </label>
     </header>
 
+    <details id="documents" class="documents">
+      <summary>Documents <span id="doc-count"></span></summary>
+      <div class="panel">
+        <div class="add">
+          <button id="choose-files" type="button">Add files</button>
+          <input id="files" type="file" multiple hidden />
+          <span class="hint">or drop them anywhere on the page</span>
+        </div>
+        <form id="add-url" class="add">
+          <label for="url" class="visually-hidden">Web page or document URL</label>
+          <input id="url" type="url" placeholder="https://example.com/article" />
+          <button type="submit">Add URL</button>
+        </form>
+        <ul id="uploads" class="uploads"></ul>
+        <p id="doc-error" class="error" hidden></p>
+        <ul id="doc-list" class="doc-list"></ul>
+      </div>
+    </details>
+
     <main>
       <p id="empty" class="hint">
         Ask a question about the indexed documents. Answers cite their sources as

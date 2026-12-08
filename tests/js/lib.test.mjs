@@ -1,4 +1,4 @@
-// Unit tests for the web UI helpers. Run with `node --test tests/js/` (pytest runs them too).
+// Unit tests for the web UI helpers: `node --test tests/js/*.test.mjs` (pytest runs them too).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

@@ -1,9 +1,9 @@
 // The chat page: asks POST /query/stream and renders the answer with its citations.
 // Everything from the server or the documents is inserted as text, never as HTML.
+import { apiKey, readError, request } from "./api.js";
+import { initDocuments } from "./documents.js";
 import {
-  authHeaders,
   createSSEParser,
-  errorMessage,
   formatCopyText,
   sourceHref,
   sourceLabel,
@@ -16,11 +16,7 @@ const $ = (id) => document.getElementById(id);
 const form = $("ask");
 const question = $("question");
 const submit = $("submit");
-const apiKey = $("api-key");
 const conversation = $("conversation");
-
-// API paths are relative to the page, so the UI also works behind a proxy prefix.
-const apiUrl = (path) => new URL(`../${path}`, document.baseURI);
 
 let controller = null; // aborts the answer being streamed
 let turns = 0;
@@ -154,30 +150,19 @@ class Turn {
   }
 }
 
-async function readError(response) {
-  let body = null;
-  try {
-    body = await response.json();
-  } catch {
-    // not JSON (e.g. a proxy error page)
-  }
-  return errorMessage(response.status, body);
-}
-
 async function ask(text) {
   const turn = new Turn(text);
   controller = new AbortController();
   setBusy(true);
   try {
-    const response = await fetch(apiUrl("query/stream"), {
+    const response = await request("query/stream", {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders(apiKey.value) },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question: text }),
       signal: controller.signal,
     });
     if (!response.ok) {
       turn.fail(await readError(response));
-      if (response.status === 401) apiKey.focus();
       return;
     }
     const parser = createSSEParser((event) => turn.handle(event));
@@ -234,11 +219,12 @@ apiKey.addEventListener("change", () => {
   else store.removeItem(KEY_STORAGE);
 });
 
-fetch(apiUrl("health"))
+request("health")
   .then((r) => (r.ok ? r.json() : null))
   .then((health) => {
     if (health && health.version) $("version").textContent = `v${health.version}`;
   })
   .catch(() => {});
 
+initDocuments();
 question.focus();
