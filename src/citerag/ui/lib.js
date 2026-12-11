@@ -90,9 +90,14 @@ export function errorMessage(status, body, retryAfter = null) {
   return message;
 }
 
+/** "1 chunk", "12 chunks": `n` and `word`, with an "s" unless n is 1. */
+export function plural(n, word) {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
 /** "1 chunk", "12 chunks". */
 export function chunkCount(n) {
-  return `${n} ${n === 1 ? "chunk" : "chunks"}`;
+  return plural(n, "chunk");
 }
 
 export const JOB_DONE = new Set(["succeeded", "failed"]);
@@ -224,9 +229,9 @@ export function scopeLabel(selected) {
 export function describeQuery(body) {
   const parts = [];
   const docs = body.doc_ids?.length;
-  if (docs) parts.push(`${docs} ${docs === 1 ? "document" : "documents"}`);
+  if (docs) parts.push(plural(docs, "document"));
   if (body.mode) parts.push(body.mode);
-  if (body.top_k) parts.push(`${body.top_k} ${body.top_k === 1 ? "passage" : "passages"}`);
+  if (body.top_k) parts.push(plural(body.top_k, "passage"));
   return parts.join(" · ");
 }
 
