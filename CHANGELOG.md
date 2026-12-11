@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (picker or drag and drop, several at once) and URLs as background jobs, with each one's
   progress and the API's error message (#79).
 - A Copy button under each finished answer that copies it with its numbered sources (#81).
+- Ask about selected documents in the web UI: tick documents in the panel to restrict the
+  next questions to them, and choose the retrieval mode and number of passages per question.
+  Each question shows the options it was asked with (#80).
 - `CITERAG_MAX_PENDING_JOBS_PER_TENANT`: an optional cap on one tenant's queued plus running
   ingestion jobs, so a burst from one tenant can't fill the shared queue. A tenant at its cap
   gets `429 Too Many Requests` with `Retry-After`; the global cap still answers `503` (#75).
