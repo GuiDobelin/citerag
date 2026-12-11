@@ -4,7 +4,10 @@ import { apiKey, readError, request } from "./api.js";
 import { initDocuments } from "./documents.js";
 import {
   createSSEParser,
+  describeQuery,
   formatCopyText,
+  queryBody,
+  scopeLabel,
   sourceHref,
   sourceLabel,
   splitMarkers,
@@ -17,6 +20,9 @@ const form = $("ask");
 const question = $("question");
 const submit = $("submit");
 const conversation = $("conversation");
+const mode = $("mode");
+const topK = $("top-k");
+const askError = $("ask-error");
 
 let controller = null; // aborts the answer being streamed
 let turns = 0;
@@ -38,13 +44,14 @@ function el(tag, className, text) {
 
 /** One question/answer turn in the conversation, updated as events arrive. */
 class Turn {
-  constructor(text) {
+  constructor(text, options = "") {
     this.id = ++turns;
     this.text = "";
     this.citations = new Map();
     this.finished = false;
     const item = el("li");
     item.append(el("p", "question", text));
+    if (options) item.append(el("p", "question-options", options));
     this.box = el("div", "answer streaming");
     this.body = el("div", "answer-text");
     this.sources = el("ol", "sources");
@@ -153,15 +160,15 @@ class Turn {
   }
 }
 
-async function ask(text) {
-  const turn = new Turn(text);
+async function ask(body) {
+  const turn = new Turn(body.question, describeQuery(body));
   controller = new AbortController();
   setBusy(true);
   try {
     const response = await request("query/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: text }),
+      body: JSON.stringify(body),
       signal: controller.signal,
     });
     if (!response.ok) {
@@ -201,8 +208,24 @@ form.addEventListener("submit", (event) => {
   }
   const text = question.value.trim();
   if (!text) return;
+  let body;
+  try {
+    // A number field reports unparsable text (e.g. "1e") as an empty value.
+    if (topK.validity.badInput) throw new RangeError("Passages must be a whole number.");
+    body = queryBody(text, { docIds: documents.selectedIds(), mode: mode.value, topK: topK.value });
+  } catch (error) {
+    askError.textContent = error.message;
+    askError.hidden = false;
+    topK.focus();
+    return;
+  }
+  askError.hidden = true;
   question.value = "";
-  ask(text);
+  ask(body);
+});
+
+topK.addEventListener("input", () => {
+  askError.hidden = true;
 });
 
 question.addEventListener("keydown", (event) => {
@@ -229,5 +252,13 @@ request("health")
   })
   .catch(() => {});
 
-initDocuments();
+const scope = $("scope");
+const clearSelection = $("clear-selection");
+const documents = initDocuments({
+  onSelect(count) {
+    scope.textContent = scopeLabel(count);
+    clearSelection.hidden = count === 0;
+  },
+});
+clearSelection.addEventListener("click", () => documents.clearSelection());
 question.focus();

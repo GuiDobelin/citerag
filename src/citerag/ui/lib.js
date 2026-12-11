@@ -186,6 +186,50 @@ export function sourceHref(source) {
   return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
 }
 
+export const RETRIEVAL_MODES = ["hybrid", "vector", "keyword"];
+export const MAX_TOP_K = 50;
+
+/**
+ * The JSON body for `POST /query/stream`. Options left empty are omitted so the server's
+ * defaults apply; in particular, no `doc_ids` means every document is searched.
+ * `topK` is the raw text of the field. Throws a RangeError, with a message to show, for a
+ * mode the API does not know or a `topK` that is not a whole number from 1 to 50.
+ */
+export function queryBody(question, { docIds = [], mode = "", topK = "" } = {}) {
+  const body = { question };
+  const ids = [...new Set(docIds)];
+  if (ids.length) body.doc_ids = ids;
+  if (mode) {
+    if (!RETRIEVAL_MODES.includes(mode)) throw new RangeError(`Unknown retrieval mode "${mode}".`);
+    body.mode = mode;
+  }
+  const k = String(topK ?? "").trim();
+  if (k) {
+    const n = Number(k);
+    if (!/^\d+$/.test(k) || n < 1 || n > MAX_TOP_K) {
+      throw new RangeError(`Passages must be a whole number from 1 to ${MAX_TOP_K}.`);
+    }
+    body.top_k = n;
+  }
+  return body;
+}
+
+/** "All documents", "1 selected document", "3 selected documents". */
+export function scopeLabel(selected) {
+  if (!selected) return "All documents";
+  return `${selected} selected ${selected === 1 ? "document" : "documents"}`;
+}
+
+/** A short note of the options a query body sets, e.g. "2 documents · keyword · 5 passages". */
+export function describeQuery(body) {
+  const parts = [];
+  const docs = body.doc_ids?.length;
+  if (docs) parts.push(`${docs} ${docs === 1 ? "document" : "documents"}`);
+  if (body.mode) parts.push(body.mode);
+  if (body.top_k) parts.push(`${body.top_k} ${body.top_k === 1 ? "passage" : "passages"}`);
+  return parts.join(" · ");
+}
+
 /** Request headers for the API, with the key as a Bearer token when one is set. */
 export function authHeaders(apiKey) {
   const key = (apiKey || "").trim();

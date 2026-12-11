@@ -66,6 +66,7 @@ h1 {
 }
 
 input,
+select,
 textarea,
 button {
   font: inherit;
@@ -73,6 +74,7 @@ button {
 }
 
 input,
+select,
 textarea {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -168,9 +170,53 @@ main {
 #ask {
   position: sticky;
   bottom: 0;
+  flex-wrap: wrap;
   background: var(--bg);
   border-top: 1px solid var(--border);
   align-items: stretch;
+}
+
+.options {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  align-items: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.options label,
+.scope {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.scope {
+  flex: 1 1 auto;
+}
+
+.options select,
+.options input {
+  padding: 0.15rem 0.4rem;
+  font-size: 0.85rem;
+}
+
+.options input {
+  width: 6rem;
+}
+
+#ask > .error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.question-options {
+  margin: -0.4rem 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.8rem;
 }
 
 textarea {
@@ -309,6 +355,11 @@ a.doc-source {
 
 .doc .error {
   flex-basis: 100%;
+}
+
+.doc input[type="checkbox"] {
+  margin: 0;
+  accent-color: var(--accent);
 }
 
 body.dragging {
