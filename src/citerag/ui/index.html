@@ -44,12 +44,34 @@
       <ol id="conversation" aria-live="polite"></ol>
     </main>
 
-    <form id="ask" class="bar">
+    <!-- `novalidate`: the fields are checked in app.js, so a bad value never blocks Stop. -->
+    <form id="ask" class="bar" novalidate>
+      <div class="options">
+        <span class="scope">
+          <span id="scope">All documents</span>
+          <button id="clear-selection" class="secondary" type="button" hidden>Clear</button>
+        </span>
+        <label>
+          <span>Search</span>
+          <select id="mode">
+            <option value="">server default</option>
+            <option value="hybrid">hybrid</option>
+            <option value="vector">vector</option>
+            <option value="keyword">keyword</option>
+          </select>
+        </label>
+        <label>
+          <span>Passages</span>
+          <input id="top-k" type="number" min="1" max="50" step="1" inputmode="numeric"
+                 placeholder="default" />
+        </label>
+      </div>
       <label for="question" class="visually-hidden">Question</label>
       <!-- Not `required`: the box is empty while an answer streams, and that would block Stop. -->
       <textarea id="question" rows="2" maxlength="4000"
                 placeholder="Ask about your documents…"></textarea>
       <button id="submit" type="submit">Ask</button>
+      <p id="ask-error" class="error" role="alert" hidden></p>
     </form>
 
     <footer><a href="../docs">API docs</a> · <span id="version"></span></footer>

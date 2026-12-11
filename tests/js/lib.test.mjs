@@ -6,10 +6,13 @@ import {
   authHeaders,
   chunkCount,
   createSSEParser,
+  describeQuery,
   errorMessage,
   formatCopyText,
   jobStatus,
   pollJob,
+  queryBody,
+  scopeLabel,
   sourceHref,
   sourceLabel,
   splitMarkers,
@@ -285,4 +288,44 @@ test("polling an initial job that already finished makes no request", async () =
   const job = await pollJob(fake.getJob, { initial: { status: "failed", error: "x" } });
   assert.equal(job.error, "x");
   assert.equal(fake.calls, 0);
+});
+
+test("the query body omits every option left empty, so the server defaults apply", () => {
+  assert.deepEqual(queryBody("Where?"), { question: "Where?" });
+  assert.deepEqual(queryBody("Where?", { docIds: [], mode: "", topK: "  " }), {
+    question: "Where?",
+  });
+});
+
+test("the query body carries selected documents, mode and top_k", () => {
+  assert.deepEqual(queryBody("Where?", { docIds: ["a", "b", "a"], mode: "keyword", topK: "7" }), {
+    question: "Where?",
+    doc_ids: ["a", "b"],
+    mode: "keyword",
+    top_k: 7,
+  });
+  assert.equal(queryBody("q", { topK: " 50 " }).top_k, 50);
+  assert.equal(queryBody("q", { topK: 1 }).top_k, 1);
+});
+
+test("the query body rejects a top_k the API would refuse, and unknown modes", () => {
+  for (const topK of ["0", "51", "2.5", "-1", "1e1", "abc", "0x10"]) {
+    assert.throws(() => queryBody("q", { topK }), RangeError, topK);
+  }
+  assert.throws(() => queryBody("q", { mode: "semantic" }), RangeError);
+});
+
+test("scope labels count the selected documents", () => {
+  assert.equal(scopeLabel(0), "All documents");
+  assert.equal(scopeLabel(1), "1 selected document");
+  assert.equal(scopeLabel(3), "3 selected documents");
+});
+
+test("a query's options are described next to the question, if any", () => {
+  assert.equal(describeQuery({ question: "q" }), "");
+  assert.equal(describeQuery({ question: "q", doc_ids: ["a"], top_k: 1 }), "1 document · 1 passage");
+  assert.equal(
+    describeQuery({ question: "q", doc_ids: ["a", "b"], mode: "hybrid", top_k: 5 }),
+    "2 documents · hybrid · 5 passages",
+  );
 });

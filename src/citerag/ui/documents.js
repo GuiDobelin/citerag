@@ -1,5 +1,6 @@
-// The documents panel: lists the tenant's documents, deletes them, and adds files and URLs
-// as background jobs (POST ...?wait=false, then GET /jobs/{id} until they finish).
+// The documents panel: lists the tenant's documents, selects the ones to ask about, deletes
+// them, and adds files and URLs as background jobs (POST ...?wait=false, then GET /jobs/{id}
+// until they finish).
 import { ApiError, apiKey, requestJSON } from "./api.js";
 import { chunkCount, jobStatus, pollJob, sourceHref } from "./lib.js";
 
@@ -27,7 +28,12 @@ function sourceNode(source) {
   return link;
 }
 
-export function initDocuments() {
+/**
+ * Set up the panel. `onSelect(count)` is called whenever the number of selected documents
+ * changes. Returns `selectedIds()`, the ids of the documents to restrict questions to (empty
+ * means all of them), and `clearSelection()`.
+ */
+export function initDocuments({ onSelect = () => {} } = {}) {
   const panel = $("documents");
   const list = $("doc-list");
   const count = $("doc-count");
@@ -38,6 +44,16 @@ export function initDocuments() {
   const urlInput = $("url");
 
   let generation = 0; // ignores list responses that a newer refresh has overtaken
+  // Ids of the documents questions are restricted to. Kept while the panel is closed, pruned
+  // to the documents that still exist on every refresh, and cleared when the key (the
+  // tenant) changes, since ids never carry over between tenants.
+  let selected = new Set();
+
+  function select(ids) {
+    const changed = ids.size !== selected.size || [...ids].some((id) => !selected.has(id));
+    selected = ids;
+    if (changed) onSelect(selected.size);
+  }
 
   async function refresh() {
     const mine = ++generation;
@@ -53,6 +69,8 @@ export function initDocuments() {
       return;
     }
     if (mine !== generation) return;
+    const existing = new Set(docs.map((doc) => doc.doc_id));
+    select(new Set([...selected].filter((id) => existing.has(id))));
     listError.hidden = true;
     count.textContent = `(${docs.length})`;
     list.replaceChildren(...docs.map(documentRow));
@@ -61,6 +79,17 @@ export function initDocuments() {
 
   function documentRow(doc) {
     const row = el("li", "doc");
+    const pick = el("input");
+    pick.type = "checkbox";
+    pick.checked = selected.has(doc.doc_id);
+    pick.setAttribute("aria-label", `Ask about ${doc.source}`);
+    pick.title = "Ask only about the selected documents";
+    pick.addEventListener("change", () => {
+      const ids = new Set(selected);
+      if (pick.checked) ids.add(doc.doc_id);
+      else ids.delete(doc.doc_id);
+      select(ids);
+    });
     const remove = el("button", "secondary", "Delete");
     const problem = el("p", "error");
     remove.type = "button";
@@ -84,7 +113,7 @@ export function initDocuments() {
       }
       refresh();
     });
-    row.append(sourceNode(doc.source), el("span", "doc-chunks", chunkCount(doc.chunks)), remove);
+    row.append(pick, sourceNode(doc.source), el("span", "doc-chunks", chunkCount(doc.chunks)), remove);
     return row;
   }
 
@@ -208,6 +237,15 @@ export function initDocuments() {
     if (panel.open) refresh();
   });
   apiKey.addEventListener("change", () => {
+    select(new Set());
     if (panel.open) refresh();
   });
+
+  return {
+    selectedIds: () => [...selected],
+    clearSelection() {
+      select(new Set());
+      for (const box of list.querySelectorAll("input[type=checkbox]")) box.checked = false;
+    },
+  };
 }
