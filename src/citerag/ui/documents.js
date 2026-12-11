@@ -111,6 +111,12 @@ export function initDocuments({ onSelect = () => {} } = {}) {
           return;
         }
       }
+      // Drop it from the selection now, even if the refresh below fails.
+      if (selected.has(doc.doc_id)) {
+        const ids = new Set(selected);
+        ids.delete(doc.doc_id);
+        select(ids);
+      }
       refresh();
     });
     row.append(pick, sourceNode(doc.source), el("span", "doc-chunks", chunkCount(doc.chunks)), remove);

@@ -1,15 +1,18 @@
+import json
 import re
 import shutil
 import subprocess
 import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from fastapi.testclient import TestClient
 
-from citerag.api import UI_DIR, create_app, get_keyring, get_rag, get_settings
+from citerag.api import UI_DIR, QueryRequest, create_app, get_keyring, get_rag, get_settings
 from citerag.auth import KeyRing
+from citerag.models import RetrievalMode
 
 JS_TESTS = Path(__file__).parent / "js"
 
@@ -109,6 +112,21 @@ def test_every_element_the_scripts_look_up_is_on_the_page():
         used |= set(re.findall(r'(?:\$|getElementById)\("([^"]+)"\)', script.read_text()))
     assert {"api-key", "conversation", "documents", "doc-list", "files"} <= used
     assert used - ids == set()
+
+
+def test_query_options_match_the_api():
+    # lib.js and the page check top_k and the mode before sending; keep them in line with the
+    # API's own limits, or the UI would refuse values the API accepts (or the other way round).
+    schema = QueryRequest.model_json_schema()["properties"]
+    top_k = next(s for s in schema["top_k"]["anyOf"] if s.get("type") == "integer")
+    lib = (UI_DIR / "lib.js").read_text()
+    page = (UI_DIR / "index.html").read_text()
+    assert f"export const MAX_TOP_K = {top_k['maximum']};" in lib
+    assert f'id="top-k" type="number" min="{top_k["minimum"]}" max="{top_k["maximum"]}"' in page
+    modes = set(get_args(RetrievalMode))
+    in_lib = re.search(r"export const RETRIEVAL_MODES = (\[.*?\]);", lib).group(1)
+    assert set(json.loads(in_lib)) == modes
+    assert set(re.findall(r'<option value="([a-z]+)">', page)) == modes
 
 
 def test_ui_does_not_open_the_api(ui_client):

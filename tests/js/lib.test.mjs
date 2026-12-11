@@ -10,6 +10,7 @@ import {
   errorMessage,
   formatCopyText,
   jobStatus,
+  plural,
   pollJob,
   queryBody,
   scopeLabel,
@@ -313,6 +314,12 @@ test("the query body rejects a top_k the API would refuse, and unknown modes", (
     assert.throws(() => queryBody("q", { topK }), RangeError, topK);
   }
   assert.throws(() => queryBody("q", { mode: "semantic" }), RangeError);
+});
+
+test("plural adds an s unless there is exactly one", () => {
+  assert.equal(plural(0, "passage"), "0 passages");
+  assert.equal(plural(1, "passage"), "1 passage");
+  assert.equal(plural(2, "document"), "2 documents");
 });
 
 test("scope labels count the selected documents", () => {
