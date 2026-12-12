@@ -534,6 +534,9 @@ Small, standalone tools built alongside citerag:
 - [rag-eval-lite](https://github.com/GuiDobelin/rag-eval-lite): score any RAG pipeline from a
   JSONL file: recall, MRR, MAP and nDCG at k, plus answer faithfulness judged by Claude, with
   `--min` thresholds for CI gates.
+- [citerag-mcp](https://github.com/GuiDobelin/citerag-mcp): an MCP server that lets Claude
+  Desktop, Claude Code, Cursor and other MCP clients ask your citerag documents and get answers
+  with numbered sources, with read-only and opt-in delete modes.
 
 ## Development
 
