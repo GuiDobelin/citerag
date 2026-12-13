@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Hybrid and keyword search over a shared Qdrant collection now see documents ingested or
+  deleted by other processes (API replicas, `citerag ingest` while the API runs). Every write
+  stores a new generation token in the collection metadata, and a process rebuilds its BM25
+  index when the token changes. Qdrant servers older than 1.16 keep working as before, with a
+  warning on the first write (#77).
+
+### Changed
+
+- The `qdrant` extra now requires `qdrant-client>=1.16`, and `docker-compose.yml` runs Qdrant
+  v1.16.3 (was v1.15.4), the first versions with collection metadata.
+
 ## [0.8.0] - 2026-12-11
 
 ### Added

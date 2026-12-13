@@ -407,8 +407,8 @@ Retrieval is **hybrid** by default. Vector search finds passages that mean the s
 the question; BM25 finds exact terms that embeddings tend to blur, such as error codes, names
 or IDs. Each side returns `4 × top_k` candidates and the two rankings are merged with
 [Reciprocal Rank Fusion][rrf] (`score = Σ 1 / (60 + rank)`), which only looks at positions, so
-the two scores never need calibrating. The keyword index is kept in memory and rebuilt from the
-store when the app starts.
+the two scores never need calibrating. The keyword index is kept in memory, built from the
+store on the first query and rebuilt when another process changes a shared Qdrant collection.
 
 [rrf]: https://plg.uwaterloo.ca/~gvcormac/cormacksigir09-rrf.pdf
 
@@ -428,11 +428,13 @@ it instead of duplicating it.
 - **More documents:** set `CITERAG_STORE=qdrant`. `docker compose --profile qdrant up` starts
   one alongside the API.
 - **More traffic:** with Qdrant the vectors live outside the API, so you can run several
-  replicas behind a load balancer. The BM25 index is per process, though: a replica only sees
-  keyword matches for documents it ingested itself or that existed when it built the index
-  (on its first query). The same applies to a running API when you ingest into the same
-  Qdrant with the CLI. Until the keyword index is shared, use `CITERAG_RETRIEVAL_MODE=vector`
-  in those setups, or restart the API after ingesting.
+  replicas behind a load balancer, and ingest into the same Qdrant with the CLI while the API
+  runs. Each process keeps its own BM25 index in memory; every write to the collection stores
+  a new token in its metadata, and a process that sees the token change rebuilds its index
+  from Qdrant before the next keyword or hybrid query. That needs Qdrant 1.16 or newer (the
+  compose file uses it). The rebuild reads every chunk, so with a large collection and frequent
+  ingestion it adds latency to the first query after each change; `CITERAG_RETRIEVAL_MODE=vector`
+  avoids it. The file-backed `memory` store is for a single process: it is read once at start.
 - **Background jobs:** jobs live in the memory of the API process that accepted them. They
   are lost on restart, and with several replicas each one only knows its own jobs, so poll
   `GET /jobs/{job_id}` through sticky sessions or on the same instance. The indexed documents
