@@ -125,7 +125,6 @@ class QdrantStore:
         self._models = models
         self._client = QdrantClient(location=url) if url == ":memory:" else QdrantClient(url=url)
         self._collection = collection
-        self._warned_generation = False
         if not self._client.collection_exists(collection):
             self._client.create_collection(
                 collection,
@@ -214,12 +213,10 @@ class QdrantStore:
                 self._collection, metadata={GENERATION_KEY: uuid.uuid4().hex}
             )
         except Exception as exc:
-            if not self._warned_generation:
-                self._warned_generation = True
-                logger.warning(
-                    "Could not update the metadata of Qdrant collection %r (%s). Other "
-                    "processes sharing it may serve stale keyword results; Qdrant 1.16 or "
-                    "newer is required to keep them in sync.",
-                    self._collection,
-                    exc,
-                )
+            logger.warning(
+                "Could not update the metadata of Qdrant collection %r (%s). Other processes "
+                "sharing it may serve stale keyword results until the next write. Collection "
+                "metadata needs Qdrant 1.16 or newer.",
+                self._collection,
+                exc,
+            )

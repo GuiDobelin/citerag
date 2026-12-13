@@ -228,7 +228,30 @@ def test_qdrant_write_succeeds_when_the_server_has_no_collection_metadata(caplog
         assert store.delete("r")
     assert store.chunks() == []
     assert store.generation() is None
-    assert len([r for r in caplog.records if "Qdrant 1.16" in r.getMessage()]) == 1
+    # One warning per write whose change other processes won't see.
+    assert len([r for r in caplog.records if "Qdrant 1.16" in r.getMessage()]) == 3
+
+
+def test_keyword_search_survives_an_unreachable_store_once_the_index_is_built(tmp_path, caplog):
+    store = SharedStore()
+    rag = _rag(tmp_path, "keyword", store=store)
+    rag.ingest("rare.txt", RARE.encode())
+    cold = _rag(tmp_path, "keyword", store=store)
+    assert rag.retrieve("ZX-4471")[0].chunk.source == "rare.txt"  # builds rag's index
+
+    _unreachable(store)
+    with pytest.raises(ConnectionError):
+        cold.retrieve("ZX-4471")  # no index yet, nothing to fall back on
+    with caplog.at_level("WARNING", logger="citerag.pipeline"):
+        assert rag.retrieve("ZX-4471")[0].chunk.source == "rare.txt"
+    assert "last keyword index" in caplog.text
+
+
+def _unreachable(store) -> None:
+    def generation():
+        raise ConnectionError("store unreachable")
+
+    store.generation = generation
 
 
 def test_retrieval_mode_is_validated(tmp_path):
