@@ -49,7 +49,9 @@ class RAG:
     Retrieval ranks chunks by vector similarity, by BM25 keyword relevance, or by both fused
     with Reciprocal Rank Fusion (`hybrid`). The keyword index lives in memory: it is built
     from the store on the first keyword or hybrid query and kept in sync by `ingest` and
-    `delete`, so documents should be removed through `RAG.delete`, not on the store.
+    `delete`, so documents should be removed through `RAG.delete`, not on the store. When
+    the store can be shared with other processes (it has a `generation()`, like Qdrant), the
+    index is also rebuilt on the next keyword or hybrid query after any process changed it.
 
     An optional `reranker` then rescores the best `rerank_candidates` chunks by reading each
     one together with the question, and keeps the top `k` of its ranking.
@@ -89,6 +91,8 @@ class RAG:
         # Guards the keyword index together with the store writes it mirrors.
         self._lock = threading.RLock()
         self._keyword_index: BM25Index | None = None
+        # The store's `generation()` when the keyword index was built from it.
+        self._keyword_generation: str | None = None
 
     @classmethod
     def from_settings(cls, settings: Settings | None = None, tenant: str = DEFAULT_TENANT) -> "RAG":
@@ -144,6 +148,7 @@ class RAG:
         rag.store = store
         rag._lock = threading.RLock()
         rag._keyword_index = None
+        rag._keyword_generation = None
         return rag
 
     def ingest(self, filename: str, data: bytes) -> DocumentInfo:
@@ -252,13 +257,22 @@ class RAG:
         return self.generator.stream(question, hits)
 
     def _keywords(self) -> BM25Index:
-        """The keyword index, built from every chunk in the store the first time it is needed."""
+        """The keyword index, built from every chunk in the store the first time it is needed
+        and rebuilt whenever a shared store reports a new generation."""
         with self._lock:
-            if self._keyword_index is None:
+            # Read before the chunks: a write that lands while they are read moves the
+            # generation again, so the next query rebuilds instead of keeping a partial view.
+            generation = self._store_generation()
+            if self._keyword_index is None or generation != self._keyword_generation:
                 index = BM25Index()
                 index.add(self.store.chunks())
                 self._keyword_index = index
+                self._keyword_generation = generation
             return self._keyword_index
+
+    def _store_generation(self) -> str | None:
+        generation = getattr(self.store, "generation", None)
+        return generation() if callable(generation) else None
 
     @contextmanager
     def _resync_on_error(self) -> Iterator[None]:
