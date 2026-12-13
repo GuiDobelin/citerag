@@ -1,6 +1,7 @@
 """Vector stores: an in-process store for single-node use and Qdrant for scaling out."""
 
 import json
+import logging
 import threading
 import uuid
 from collections import Counter
@@ -11,8 +12,20 @@ import numpy as np
 
 from citerag.models import Chunk, DocumentInfo, Hit
 
+logger = logging.getLogger(__name__)
+
+# Collection metadata key that QdrantStore changes on every write (see `QdrantStore.generation`).
+GENERATION_KEY = "citerag_generation"
+
 
 class VectorStore(Protocol):
+    """What RAG needs from a store.
+
+    A store that other processes can write to may also define `generation() -> str | None`,
+    a token that changes whenever any process changes the stored chunks. RAG compares it
+    before each keyword search and rebuilds its in-memory keyword index when it moved.
+    """
+
     def add(self, chunks: list[Chunk], vectors: np.ndarray) -> None: ...
     def search(self, vector: np.ndarray, k: int, doc_ids: list[str] | None = None) -> list[Hit]: ...
     def documents(self) -> list[DocumentInfo]: ...
@@ -95,7 +108,12 @@ class MemoryStore:
 
 
 class QdrantStore:
-    """Qdrant-backed store. Pass url=":memory:" for an embedded instance (handy in tests)."""
+    """Qdrant-backed store. Pass url=":memory:" for an embedded instance (handy in tests).
+
+    Several processes (API replicas, the CLI) can share one collection. Every write stores a
+    new random token in the collection's metadata, which `generation` reads back so that
+    in-memory indexes built from `chunks()` can tell when another process changed them.
+    """
 
     def __init__(self, url: str, collection: str, dim: int) -> None:
         try:
@@ -107,6 +125,7 @@ class QdrantStore:
         self._models = models
         self._client = QdrantClient(location=url) if url == ":memory:" else QdrantClient(url=url)
         self._collection = collection
+        self._warned_generation = False
         if not self._client.collection_exists(collection):
             self._client.create_collection(
                 collection,
@@ -127,6 +146,7 @@ class QdrantStore:
             for c, v in zip(chunks, vectors, strict=True)
         ]
         self._client.upsert(self._collection, points=points)
+        self._bump_generation()
 
     def search(self, vector: np.ndarray, k: int, doc_ids: list[str] | None = None) -> list[Hit]:
         m = self._models
@@ -175,4 +195,31 @@ class QdrantStore:
         if not self._client.count(self._collection, count_filter=doc_filter).count:
             return False
         self._client.delete(self._collection, points_selector=m.FilterSelector(filter=doc_filter))
+        self._bump_generation()
         return True
+
+    def generation(self) -> str | None:
+        """The token written by the last change to this collection, or None if none was.
+
+        None also means the server keeps no collection metadata (Qdrant before 1.16).
+        """
+        metadata = self._client.get_collection(self._collection).config.metadata or {}
+        return metadata.get(GENERATION_KEY)
+
+    def _bump_generation(self) -> None:
+        # The points are already written, so a failure here must not fail the write: other
+        # processes just won't notice it until the next one.
+        try:
+            self._client.update_collection(
+                self._collection, metadata={GENERATION_KEY: uuid.uuid4().hex}
+            )
+        except Exception as exc:
+            if not self._warned_generation:
+                self._warned_generation = True
+                logger.warning(
+                    "Could not update the metadata of Qdrant collection %r (%s). Other "
+                    "processes sharing it may serve stale keyword results; Qdrant 1.16 or "
+                    "newer is required to keep them in sync.",
+                    self._collection,
+                    exc,
+                )

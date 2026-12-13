@@ -119,6 +119,118 @@ def test_keyword_index_is_rebuilt_from_qdrant():
     assert rag.retrieve("ZX-4471")[0].chunk == chunk
 
 
+class CountingStore(MemoryStore):
+    """A MemoryStore that counts full reads, to see when the keyword index is rebuilt."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.full_reads = 0
+
+    def chunks(self) -> list[Chunk]:
+        self.full_reads += 1
+        return super().chunks()
+
+
+class SharedStore(CountingStore):
+    """Stands in for a store shared between processes: `generation` moves on every write."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.writes = 0
+
+    def add(self, chunks, vectors) -> None:
+        super().add(chunks, vectors)
+        self.writes += 1
+
+    def delete(self, doc_id: str) -> bool:
+        deleted = super().delete(doc_id)
+        self.writes += deleted
+        return deleted
+
+    def generation(self) -> str:
+        return str(self.writes)
+
+
+@pytest.mark.parametrize("mode", ["keyword", "hybrid"])
+def test_keyword_index_sees_writes_from_another_process(tmp_path, mode):
+    store = SharedStore()
+    api = _rag(tmp_path, mode, BlindEmbedder(), store)
+    cli = _rag(tmp_path, mode, BlindEmbedder(), store)  # the same store, its own index
+    api.ingest("lisbon.txt", LISBON.encode())
+    assert not any(h.chunk.source == "rare.txt" for h in api.retrieve("ZX-4471", k=5))
+
+    cli.ingest("rare.txt", RARE.encode())
+    assert api.retrieve("ZX-4471")[0].chunk.source == "rare.txt"
+
+    rare = next(d for d in cli.documents() if d.source == "rare.txt")
+    assert cli.delete(rare.doc_id)
+    assert not any(h.chunk.source == "rare.txt" for h in api.retrieve("ZX-4471", k=5))
+
+
+def test_keyword_index_is_not_rebuilt_while_the_generation_is_unchanged(tmp_path):
+    store = SharedStore()
+    rag = _rag(tmp_path, "keyword", store=store)
+    rag.ingest("lisbon.txt", LISBON.encode())
+    for _ in range(3):
+        rag.retrieve("tram")
+    assert store.full_reads == 1
+
+
+def test_memory_store_index_is_built_once(tmp_path):
+    store = CountingStore()
+    rag = _rag(tmp_path, "hybrid", store=store)
+    rag.retrieve("tram")
+    rag.ingest("lisbon.txt", LISBON.encode())
+    for _ in range(3):
+        rag.retrieve("tram")
+    assert store.full_reads == 1  # later ingests update the index in place
+
+
+def test_qdrant_keyword_index_sees_writes_from_another_process():
+    pytest.importorskip("qdrant_client")
+    from citerag.store import QdrantStore
+
+    store = QdrantStore(":memory:", "test", BlindEmbedder.dim)
+    assert store.generation() is None
+    api = RAG(BlindEmbedder(), store, ExtractiveGenerator(), top_k=1, retrieval_mode="hybrid")
+    cli = api.with_store(store)
+    api.ingest("lisbon.txt", LISBON.encode())
+    assert api.retrieve("ZX-4471")[0].chunk.source == "lisbon.txt"
+    first = store.generation()
+
+    cli.ingest("rare.txt", RARE.encode())
+    assert store.generation() not in (None, first)
+    assert api.retrieve("ZX-4471")[0].chunk.source == "rare.txt"
+
+    after_ingest = store.generation()
+    assert not store.delete("unknown")
+    assert store.generation() == after_ingest  # nothing changed, nothing to rebuild
+    rare = next(d for d in cli.documents() if d.source == "rare.txt")
+    assert cli.delete(rare.doc_id)
+    assert store.generation() != after_ingest
+    assert api.retrieve("ZX-4471")[0].chunk.source == "lisbon.txt"
+
+
+def test_qdrant_write_succeeds_when_the_server_has_no_collection_metadata(caplog):
+    pytest.importorskip("qdrant_client")
+    from citerag.store import QdrantStore
+
+    store = QdrantStore(":memory:", "test", BlindEmbedder.dim)
+
+    def unsupported(*args, **kwargs):
+        raise RuntimeError("Unknown field: metadata")
+
+    store._client.update_collection = unsupported
+    chunk = Chunk(id="r:0", doc_id="r", source="rare.txt", text=RARE)
+    with caplog.at_level("WARNING", logger="citerag.store"):
+        store.add([chunk], BlindEmbedder().embed([RARE]))
+        store.add([chunk], BlindEmbedder().embed([RARE]))
+        assert store.delete("r")
+    assert store.chunks() == []
+    assert store.generation() is None
+    assert len([r for r in caplog.records if "Qdrant 1.16" in r.getMessage()]) == 1
+
+
 def test_retrieval_mode_is_validated(tmp_path):
     with pytest.raises(ValueError):
         _rag(tmp_path, "semantic")
