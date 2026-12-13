@@ -1,5 +1,6 @@
 import copy
 import hashlib
+import logging
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -17,6 +18,8 @@ from citerag.llm import ClaudeGenerator, ExtractiveGenerator, Generator
 from citerag.models import Answer, Chunk, DocumentInfo, Hit, RetrievalMode, StreamEvent
 from citerag.rerank import FastEmbedReranker, Reranker, rerank
 from citerag.store import MemoryStore, QdrantStore, VectorStore
+
+logger = logging.getLogger(__name__)
 
 RETRIEVAL_MODES: tuple[RetrievalMode, ...] = get_args(RetrievalMode)
 # In hybrid mode each retriever returns this many times `k` candidates before fusion, so a
@@ -259,10 +262,18 @@ class RAG:
     def _keywords(self) -> BM25Index:
         """The keyword index, built from every chunk in the store the first time it is needed
         and rebuilt whenever a shared store reports a new generation."""
-        with self._lock:
-            # Read before the chunks: a write that lands while they are read moves the
-            # generation again, so the next query rebuilds instead of keeping a partial view.
+        # Read before the chunks, so a write that lands while they are read moves the
+        # generation again and the next query rebuilds instead of keeping a partial view; and
+        # outside the lock, so concurrent queries don't queue behind a store round trip.
+        try:
             generation = self._store_generation()
+        except Exception:
+            if self._keyword_index is None:
+                raise
+            # Keyword search works from memory; serve the last index rather than fail.
+            logger.warning("Could not check the store for changes; using the last keyword index")
+            return self._keyword_index
+        with self._lock:
             if self._keyword_index is None or generation != self._keyword_generation:
                 index = BM25Index()
                 index.add(self.store.chunks())
