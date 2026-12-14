@@ -219,8 +219,9 @@ CITERAG_MODEL_PRICES='{"claude-opus-5-5": {"input": 4, "output": 20, "cache_read
 
 Prices are USD per million tokens; `cache_write` and `cache_read` default to 1.25× and 0.1×
 the input price. If Claude declines a question and the API answers it with a fallback model,
-`usage` adds up both attempts, each at its own model's price. Treat the figure as an estimate:
-your invoice is the source of truth.
+`usage` adds up both attempts, each at its own model's price (an attempt declined before any
+output may not be billed, so the figure is then an upper bound). Treat it as an estimate: your
+invoice is the source of truth.
 
 ### Streaming
 

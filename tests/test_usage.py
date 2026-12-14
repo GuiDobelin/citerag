@@ -116,6 +116,23 @@ def test_invalid_prices_are_rejected(fields):
         ModelPrice(**fields)
 
 
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"long_context_threshold": 100_000},
+        {"long_context": {"input": 2, "output": 2}},
+    ],
+)
+def test_long_context_price_needs_threshold_and_price_together(fields):
+    with pytest.raises(ValidationError, match="set together"):
+        ModelPrice(input=1, output=1, **fields)
+
+
+def test_empty_model_prices_variable_means_none(monkeypatch):
+    monkeypatch.setenv("CITERAG_MODEL_PRICES", " ")
+    assert Settings(_env_file=None).model_prices == {}
+
+
 def test_model_prices_are_read_from_the_environment(monkeypatch):
     monkeypatch.setenv(
         "CITERAG_MODEL_PRICES", '{"my-proxy-model": {"input": 1.5, "output": 7, "cache_read": 0}}'
@@ -225,6 +242,21 @@ def test_stream_reports_usage_in_done():
     assert done.answer.usage.output_tokens == 200
 
 
+def test_stream_counts_every_attempt_of_a_fallback():
+    iterations = [
+        SimpleNamespace(type="message", model=None, input_tokens=900, output_tokens=0),
+        SimpleNamespace(
+            type="fallback_message", model="claude-opus-5", input_tokens=900, output_tokens=100
+        ),
+    ]
+    final = _response(_usage(900, 100, iterations=iterations), model="claude-opus-5")
+    done = list(_generator(final).stream("q", _hits()))[-1]
+    assert done.answer.model == "claude-opus-5"
+    assert (done.answer.usage.input_tokens, done.answer.usage.output_tokens) == (1800, 100)
+    expected = 900 * 4 / 1e6 + (900 * 5 + 100 * 25) / 1e6
+    assert done.answer.usage.cost_usd == pytest.approx(expected)
+
+
 def test_custom_prices_are_used():
     generator = _generator(
         _response(_usage(1_000_000, 0)), prices={"claude-opus-5-5": ModelPrice(input=1, output=1)}
@@ -264,3 +296,10 @@ def test_query_endpoints_return_usage(client, rag):
 def test_extractive_answers_have_null_usage(client, rag):
     rag.ingest("lisbon.txt", LISBON.encode())
     assert client.post("/query", json={"question": "Lisbon?"}).json()["usage"] is None
+
+
+@pytest.mark.parametrize("value", ["{not json", "[1, 2]"])
+def test_malformed_model_prices_fail_at_startup(monkeypatch, value):
+    monkeypatch.setenv("CITERAG_MODEL_PRICES", value)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)

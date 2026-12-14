@@ -1,8 +1,9 @@
+import json
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from citerag.models import RetrievalMode
 from citerag.pricing import ModelPrice
@@ -21,7 +22,7 @@ class Settings(BaseSettings):
     max_answer_tokens: int = 16000
     # JSON object of model id -> {"input": ..., "output": ...} in USD per million tokens
     # (optionally "cache_write" and "cache_read"), merged over the built-in price table.
-    model_prices: dict[str, ModelPrice] = {}
+    model_prices: Annotated[dict[str, ModelPrice], NoDecode] = {}
 
     # Embeddings
     embedder: Literal["fastembed", "hash"] = "fastembed"
@@ -61,6 +62,15 @@ class Settings(BaseSettings):
     max_jobs: int = Field(1000, ge=1)
     max_pending_jobs: int = Field(20, ge=1)
     max_pending_jobs_per_tenant: int | None = Field(None, ge=1)
+
+    @field_validator("model_prices", mode="before")
+    @classmethod
+    def _empty_means_no_prices(cls, value: object) -> object:
+        # Decoded here rather than by the env source, so that `CITERAG_MODEL_PRICES=` (e.g.
+        # from `${VAR:-}` in compose) means no extra prices instead of a JSON error.
+        if isinstance(value, str):
+            return json.loads(value) if value.strip() else {}
+        return value
 
     @field_validator("max_pending_jobs_per_tenant", mode="before")
     @classmethod
