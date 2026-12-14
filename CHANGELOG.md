@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Every answer from Claude now reports its token usage and an estimated cost in USD
+  (`usage` in `POST /query` and in the `done` event of `POST /query/stream`), priced from a
+  built-in table of Claude models. `CITERAG_MODEL_PRICES` adds or overrides prices; unknown
+  models get `cost_usd: null`. With a server-side fallback, every attempt is counted at its
+  own model's price (#89).
+
 ### Fixed
 
 - Hybrid and keyword search over a shared Qdrant collection now see documents ingested or
