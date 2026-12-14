@@ -5,6 +5,7 @@ from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from citerag.models import RetrievalMode
+from citerag.pricing import ModelPrice
 from citerag.rerank import DEFAULT_RERANK_MODEL
 
 
@@ -18,6 +19,9 @@ class Settings(BaseSettings):
     claude_model: str = "claude-opus-5-5"
     claude_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
     max_answer_tokens: int = 16000
+    # JSON object of model id -> {"input": ..., "output": ...} in USD per million tokens
+    # (optionally "cache_write" and "cache_read"), merged over the built-in price table.
+    model_prices: dict[str, ModelPrice] = {}
 
     # Embeddings
     embedder: Literal["fastembed", "hash"] = "fastembed"
