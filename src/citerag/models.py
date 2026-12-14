@@ -30,10 +30,28 @@ class Citation(BaseModel):
     quote: str = Field(description="The exact passage from the source that supports the answer.")
 
 
+class Usage(BaseModel):
+    """Tokens a model call used, and what they cost.
+
+    With a server-side fallback the counts add up every attempt, including the declined one.
+    """
+
+    input_tokens: int
+    output_tokens: int
+    cache_creation_input_tokens: int = 0
+    cache_read_input_tokens: int = 0
+    cost_usd: float | None = Field(
+        description="Estimated cost in USD, or null when a model's price is unknown."
+    )
+
+
 class Answer(BaseModel):
     answer: str
     citations: list[Citation]
     model: str
+    usage: Usage | None = Field(
+        None, description="Token usage and cost; null when no model was called."
+    )
 
 
 class DocumentInfo(BaseModel):

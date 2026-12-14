@@ -16,6 +16,7 @@ from citerag.fetch import Fetcher
 from citerag.fusion import DEFAULT_RRF_K, rrf_fuse
 from citerag.llm import ClaudeGenerator, ExtractiveGenerator, Generator
 from citerag.models import Answer, Chunk, DocumentInfo, Hit, RetrievalMode, StreamEvent
+from citerag.pricing import DEFAULT_PRICES
 from citerag.rerank import FastEmbedReranker, Reranker, rerank
 from citerag.store import MemoryStore, QdrantStore, VectorStore
 
@@ -118,7 +119,12 @@ class RAG:
         generator: Generator = (
             ExtractiveGenerator()
             if s.generator == "extractive"
-            else ClaudeGenerator(s.claude_model, s.claude_effort, s.max_answer_tokens)
+            else ClaudeGenerator(
+                s.claude_model,
+                s.claude_effort,
+                s.max_answer_tokens,
+                prices={**DEFAULT_PRICES, **s.model_prices},
+            )
         )
         reranker = FastEmbedReranker(s.rerank_model) if s.reranker == "fastembed" else None
         fetcher = Fetcher(

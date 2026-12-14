@@ -1,12 +1,22 @@
 """Answer generators: Claude with native citations, and an offline extractive fallback."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any, Protocol
 
 import anthropic
 
-from citerag.models import Answer, Citation, CitationEvent, Done, Hit, StreamEvent, TextDelta
+from citerag.models import (
+    Answer,
+    Citation,
+    CitationEvent,
+    Done,
+    Hit,
+    StreamEvent,
+    TextDelta,
+    Usage,
+)
+from citerag.pricing import DEFAULT_PRICES, ModelPrice, price_for
 
 NO_CONTEXT_ANSWER = "I couldn't find anything in the indexed documents that answers this question."
 
@@ -47,6 +57,41 @@ def events_from_answer(answer: Answer) -> Iterator[StreamEvent]:
     yield Done(answer=answer)
 
 
+def usage_of(message: Any, requested_model: str, prices: Mapping[str, ModelPrice]) -> Usage | None:
+    """Token usage and estimated cost of an API response.
+
+    The top-level `usage` covers only the attempt that produced the message. After a
+    server-side fallback, `usage.iterations` lists every attempt (the declined one too), each
+    with the model that ran it, so tokens and cost are summed over those instead. An attempt
+    that names no model ran on the requested one.
+    """
+    usage = getattr(message, "usage", None)
+    if usage is None:
+        return None
+    attempts = [
+        (getattr(entry, "model", None) or requested_model, entry)
+        for entry in getattr(usage, "iterations", None) or []
+    ] or [(getattr(message, "model", None) or requested_model, usage)]
+
+    totals = dict.fromkeys(
+        (
+            "input_tokens",
+            "output_tokens",
+            "cache_creation_input_tokens",
+            "cache_read_input_tokens",
+        ),
+        0,
+    )
+    cost: float | None = 0.0
+    for model, entry in attempts:
+        counts = {name: getattr(entry, name, None) or 0 for name in totals}
+        for name, value in counts.items():
+            totals[name] += value
+        price = price_for(model, prices)
+        cost = None if cost is None or price is None else cost + price.cost(**counts)
+    return Usage(**totals, cost_usd=cost)
+
+
 class _CitationIndex:
     """Numbers cited passages in order of first appearance, so `[n]` markers stay stable."""
 
@@ -82,11 +127,13 @@ class ClaudeGenerator:
         effort: str = "medium",
         max_tokens: int = 16000,
         client: anthropic.Anthropic | None = None,
+        prices: Mapping[str, ModelPrice] | None = None,
     ) -> None:
         self.name = model
         self._effort = effort
         self._max_tokens = max_tokens
         self._client = client or anthropic.Anthropic()
+        self._prices = DEFAULT_PRICES if prices is None else prices
 
     def _request(self, question: str, hits: list[Hit]) -> dict[str, Any]:
         documents = [
@@ -148,7 +195,10 @@ class ClaudeGenerator:
                     parts.append(f" [{marker[0]}]")
 
         return Answer(
-            answer="".join(parts).strip(), citations=index.citations, model=response.model
+            answer="".join(parts).strip(),
+            citations=index.citations,
+            model=response.model,
+            usage=usage_of(response, self.name, self._prices),
         )
 
     def stream(self, question: str, hits: list[Hit]) -> Iterator[StreamEvent]:
@@ -196,7 +246,10 @@ class ClaudeGenerator:
             raise GenerationError("The model declined to answer this question.")
         yield Done(
             answer=Answer(
-                answer="".join(parts).strip(), citations=index.citations, model=final.model
+                answer="".join(parts).strip(),
+                citations=index.citations,
+                model=final.model,
+                usage=usage_of(final, self.name, self._prices),
             )
         )
 
