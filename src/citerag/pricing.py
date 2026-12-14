@@ -8,7 +8,7 @@ the table with `CITERAG_MODEL_PRICES` when that applies.
 import re
 from collections.abc import Mapping
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # Multipliers of the input price for prompt caching (5-minute writes, reads), used when a
 # price leaves them out.
@@ -31,6 +31,12 @@ class ModelPrice(BaseModel):
     # writes and cache reads together); `long_context` then replaces this price.
     long_context_threshold: int | None = Field(None, ge=0)
     long_context: "ModelPrice | None" = None
+
+    @model_validator(mode="after")
+    def _long_context_needs_both_fields(self) -> "ModelPrice":
+        if (self.long_context is None) != (self.long_context_threshold is None):
+            raise ValueError("long_context and long_context_threshold must be set together.")
+        return self
 
     def cost(
         self,

@@ -34,6 +34,7 @@ class Usage(BaseModel):
     """Tokens a model call used, and what they cost.
 
     With a server-side fallback the counts add up every attempt, including the declined one.
+    A request declined before any output may not be billed, so the cost is then an upper bound.
     """
 
     input_tokens: int
