@@ -195,9 +195,32 @@ Example `/query` response:
       "quote": "Either party may terminate this Agreement upon sixty (60) days' written notice"
     }
   ],
-  "model": "claude-opus-5-5"
+  "model": "claude-opus-5-5",
+  "usage": {
+    "input_tokens": 6120,
+    "output_tokens": 412,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cost_usd": 0.03272
+  }
 }
 ```
+
+`usage` reports the tokens Claude used for the answer and an estimate of what they cost in
+USD, from a built-in table of Anthropic's first-party API prices (`citerag/pricing.py`). It is
+`null` when no model was called (the `extractive` generator, or nothing indexed yet), and
+`cost_usd` is `null` for a model the table doesn't know: citerag never guesses a price. Add or
+override prices with `CITERAG_MODEL_PRICES`, for example when Claude runs on Bedrock or
+Vertex AI, which bill at their own rates:
+
+```bash
+CITERAG_MODEL_PRICES='{"claude-opus-5-5": {"input": 4, "output": 20, "cache_read": 0.2}}'
+```
+
+Prices are USD per million tokens; `cache_write` and `cache_read` default to 1.25× and 0.1×
+the input price. If Claude declines a question and the API answers it with a fallback model,
+`usage` adds up both attempts, each at its own model's price. Treat the figure as an estimate:
+your invoice is the source of truth.
 
 ### Streaming
 
@@ -221,7 +244,7 @@ event: delta
 data: {"text": " [1]"}
 
 event: done
-data: {"answer": "...", "citations": [...], "model": "claude-opus-5-5"}
+data: {"answer": "...", "citations": [...], "model": "claude-opus-5-5", "usage": {...}}
 ```
 
 `done` has the same shape as the `/query` response and is always the last event. If generation
@@ -362,6 +385,7 @@ All settings are environment variables (or entries in `.env`).
 | `CITERAG_GENERATOR`        | `claude`                 | `claude` or `extractive` (offline, no LLM).      |
 | `CITERAG_CLAUDE_MODEL`     | `claude-opus-5-5`        | Any Claude model ID.                             |
 | `CITERAG_CLAUDE_EFFORT`    | `medium`                 | `low` … `max`. Lower is faster and cheaper.      |
+| `CITERAG_MODEL_PRICES`     |                          | JSON of model ID → prices in USD per million tokens, merged over the built-in table. See [API](#api). |
 | `CITERAG_EMBEDDER`         | `fastembed`              | `fastembed` (local) or `hash` (tests only).      |
 | `CITERAG_EMBEDDING_MODEL`  | `BAAI/bge-small-en-v1.5` | Any [fastembed model][models]. For non-English documents, pick a multilingual one. |
 | `CITERAG_STORE`            | `memory`                 | `memory` (file-backed) or `qdrant`.              |
