@@ -413,7 +413,7 @@ All settings are environment variables (or entries in `.env`).
 | `CITERAG_MAX_PENDING_JOBS` | `20`                     | Queued plus running jobs before new ones get `503`. Each holds its upload in memory. |
 | `CITERAG_MAX_PENDING_JOBS_PER_TENANT` | unset          | Queued plus running jobs of one tenant before its new ones get `429`. Unset means no per-tenant cap. |
 | `CITERAG_LOG_LEVEL`        | `INFO`                   | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`, for citerag and uvicorn. See [Observability](#observability). |
-| `CITERAG_LOG_FORMAT`       | `text`                   | `text`, or `json` for one JSON object per line. |
+| `CITERAG_LOG_FORMAT`       | `text`                   | `text`, `json` (one JSON object per line) or `none` (keep your own logging configuration). |
 
 [models]: https://qdrant.github.io/fastembed/examples/Supported_Models/
 [rerankers]: https://qdrant.github.io/fastembed/examples/Supported_Models/#supported-rerank-cross-encoder-models
@@ -502,6 +502,12 @@ passages). The question, the documents, the answer and API keys are never logged
 With the default `text` format the same lines read
 `2026-12-15 12:18:16,889 INFO citerag.pipeline [demo-1] query ok`, without the fields.
 `CITERAG_LOG_LEVEL=WARNING` keeps only failures.
+
+If you configure logging yourself (`uvicorn --log-config`, gunicorn), set
+`CITERAG_LOG_FORMAT=none` so citerag adds no handler of its own, and use
+`citerag.logs.RequestIdFilter` and `citerag.logs.JSONFormatter` in yours to keep the request
+ids. Unhandled exceptions (HTTP 500) are logged by the server outside the request, so their
+traceback has no `request_id`.
 
 ## Evaluation
 

@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   models get `cost_usd: null`. With a server-side fallback, every attempt is counted at its
   own model's price (#89).
 - Structured logging: `CITERAG_LOG_FORMAT=json` writes one JSON object per line (uvicorn's
-  lines included) and `CITERAG_LOG_LEVEL` sets the level. Every HTTP request gets an id, from
+  lines included), `none` leaves handlers to your own logging configuration, and
+  `CITERAG_LOG_LEVEL` sets the level. Every HTTP request gets an id, from
   a valid incoming `X-Request-ID` or a new one, returned in the `X-Request-ID` header and
   attached to every line logged while handling it. Each question logs one `query` event with
   tenant, retrieval mode, `k`, hits, latencies, outcome, model, tokens and cost, but never the
