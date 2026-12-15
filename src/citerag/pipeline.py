@@ -2,6 +2,7 @@ import copy
 import hashlib
 import logging
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import get_args
@@ -15,7 +16,7 @@ from citerag.embeddings import Embedder, FastEmbedEmbedder, HashEmbedder
 from citerag.fetch import Fetcher
 from citerag.fusion import DEFAULT_RRF_K, rrf_fuse
 from citerag.llm import ClaudeGenerator, ExtractiveGenerator, Generator
-from citerag.models import Answer, Chunk, DocumentInfo, Hit, RetrievalMode, StreamEvent
+from citerag.models import Answer, Chunk, DocumentInfo, Done, Hit, RetrievalMode, StreamEvent
 from citerag.pricing import DEFAULT_PRICES
 from citerag.rerank import FastEmbedReranker, Reranker, rerank
 from citerag.store import MemoryStore, QdrantStore, VectorStore
@@ -74,6 +75,7 @@ class RAG:
         reranker: Reranker | None = None,
         rerank_candidates: int = 20,
         fetcher: Fetcher | None = None,
+        tenant: str = DEFAULT_TENANT,
     ) -> None:
         if retrieval_mode not in RETRIEVAL_MODES:
             raise ValueError(f"retrieval_mode must be one of {', '.join(RETRIEVAL_MODES)}.")
@@ -92,6 +94,8 @@ class RAG:
         self.reranker = reranker
         self.rerank_candidates = rerank_candidates
         self.fetcher = fetcher or Fetcher()
+        # Whose index this is; only used to label the `query` log event.
+        self.tenant = tenant
         # Guards the keyword index together with the store writes it mirrors.
         self._lock = threading.RLock()
         self._keyword_index: BM25Index | None = None
@@ -103,7 +107,7 @@ class RAG:
         """Build a RAG over `tenant`'s index (see `store_for`) from `settings`."""
         s = settings or Settings()
         models = cls.models_from_settings(s)
-        return models.with_store(store_for(s, tenant, models.embedder.dim))
+        return models.with_store(store_for(s, tenant, models.embedder.dim), tenant)
 
     @classmethod
     def models_from_settings(cls, settings: Settings) -> "RAG":
@@ -146,8 +150,9 @@ class RAG:
             fetcher=fetcher,
         )
 
-    def with_store(self, store: VectorStore) -> "RAG":
-        """A RAG with the same models and settings over another store, e.g. another tenant's.
+    def with_store(self, store: VectorStore, tenant: str | None = None) -> "RAG":
+        """A RAG with the same models and settings over another store, e.g. another tenant's
+        (`tenant` names it in logs; by default it keeps this RAG's).
 
         The embedder, generator, reranker and fetcher are shared, not copied, so models are
         loaded once however many stores there are. The keyword index and its lock are the
@@ -155,6 +160,8 @@ class RAG:
         """
         rag = copy.copy(self)
         rag.store = store
+        if tenant is not None:
+            rag.tenant = tenant
         rag._lock = threading.RLock()
         rag._keyword_index = None
         rag._keyword_generation = None
@@ -249,7 +256,16 @@ class RAG:
         doc_ids: list[str] | None = None,
         mode: RetrievalMode | None = None,
     ) -> Answer:
-        return self.generator.generate(question, self.retrieve(question, k, doc_ids, mode))
+        log = QueryLog(self, k, doc_ids, mode)
+        try:
+            hits = self.retrieve(question, k, doc_ids, mode)
+            log.retrieved(hits)
+            answer = self.generator.generate(question, hits)
+        except Exception as exc:
+            log.finish(error=exc)
+            raise
+        log.finish(answer)
+        return answer
 
     def ask_stream(
         self,
@@ -261,9 +277,17 @@ class RAG:
         """Like `ask`, but yields the answer as it is generated. The last event is `Done`.
 
         Retrieval runs before this returns, so its errors surface here rather than mid-stream.
+        The `query` log event is emitted when the stream ends, fails or is closed early, so
+        close it (or exhaust it) when the client goes away.
         """
-        hits = self.retrieve(question, k, doc_ids, mode)
-        return self.generator.stream(question, hits)
+        log = QueryLog(self, k, doc_ids, mode)
+        try:
+            hits = self.retrieve(question, k, doc_ids, mode)
+        except Exception as exc:
+            log.finish(error=exc)
+            raise
+        log.retrieved(hits)
+        return _logged_stream(self.generator.stream(question, hits), log)
 
     def _keywords(self) -> BM25Index:
         """The keyword index, built from every chunk in the store the first time it is needed
@@ -300,3 +324,95 @@ class RAG:
         except BaseException:
             self._keyword_index = None
             raise
+
+
+class QueryLog:
+    """Times one question and logs it once as a `query` event (at INFO, or WARNING when it
+    failed) with the tenant, retrieval settings, latencies, model, tokens and cost.
+
+    The question, the passages and the answer are never logged: they are the users' data.
+    """
+
+    def __init__(
+        self,
+        rag: RAG,
+        k: int | None,
+        doc_ids: list[str] | None,
+        mode: RetrievalMode | None,
+    ) -> None:
+        self.started = time.perf_counter()
+        self.fields: dict = {
+            "event": "query",
+            "tenant": rag.tenant,
+            "mode": rag.retrieval_mode if mode is None else mode,
+            "k": rag.top_k if k is None else k,
+            "doc_filter": None if doc_ids is None else len(doc_ids),
+            "reranked": rag.reranker is not None,
+            "hits": None,
+            "retrieval_ms": None,
+        }
+        self.model = getattr(rag.generator, "name", None)
+        self.done = False
+
+    def retrieved(self, hits: list[Hit]) -> None:
+        self.fields["hits"] = len(hits)
+        self.fields["retrieval_ms"] = self._elapsed_ms()
+
+    def finish(
+        self,
+        answer: Answer | None = None,
+        error: BaseException | None = None,
+        cancelled: bool = False,
+    ) -> None:
+        """Log the event; later calls do nothing."""
+        if self.done:
+            return
+        self.done = True
+        outcome = "error" if error else "cancelled" if cancelled else "ok"
+        usage = answer.usage if answer else None
+        fields = {
+            **self.fields,
+            "total_ms": self._elapsed_ms(),
+            "outcome": outcome,
+            # The exception type only: messages can quote the request.
+            "error": type(error).__name__ if error else None,
+            "model": answer.model if answer else self.model,
+            "citations": len(answer.citations) if answer else None,
+            "input_tokens": usage.input_tokens if usage else None,
+            "output_tokens": usage.output_tokens if usage else None,
+            "cache_creation_input_tokens": usage.cache_creation_input_tokens if usage else None,
+            "cache_read_input_tokens": usage.cache_read_input_tokens if usage else None,
+            "cost_usd": usage.cost_usd if usage else None,
+        }
+        level = logging.WARNING if error else logging.INFO
+        logger.log(level, "query %s", outcome, extra=fields)
+
+    def _elapsed_ms(self) -> float:
+        return round((time.perf_counter() - self.started) * 1000, 1)
+
+
+def _logged_stream(events: Iterator[StreamEvent], log: QueryLog) -> Iterator[StreamEvent]:
+    """Pass `events` through and log the question once the stream is over: after `Done`,
+    on an error, or when the consumer closes it early. Closing it also closes `events`, so an
+    abandoned answer stops the model call instead of leaving it running."""
+    answer: Answer | None = None
+    exhausted = False
+    try:
+        for event in events:
+            if isinstance(event, Done):
+                answer = event.answer
+            yield event
+        exhausted = True
+    except Exception as exc:
+        log.finish(error=exc)
+        raise
+    finally:
+        close = getattr(events, "close", None)
+        if callable(close):
+            close()
+        if answer is not None:
+            log.finish(answer)
+        elif exhausted:
+            log.finish(error=RuntimeError("The answer stream ended without a Done event."))
+        else:
+            log.finish(cancelled=True)
