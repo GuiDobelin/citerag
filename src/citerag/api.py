@@ -22,6 +22,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.concurrency import iterate_in_threadpool
 from starlette.responses import Response
 from starlette.types import Scope
 
@@ -40,6 +41,7 @@ from citerag.jobs import (
 )
 from citerag.llm import GenerationError
 from citerag.loaders import UnsupportedFileError
+from citerag.logs import RequestIdMiddleware, configure_logging
 from citerag.models import Answer, DocumentInfo, Done, RetrievalMode, StreamEvent
 from citerag.pipeline import RAG
 from citerag.tenants import RAGRegistry
@@ -80,6 +82,21 @@ def sse_events(events: Iterable[StreamEvent]) -> Iterator[str]:
     except Exception:
         logger.exception("Unexpected error while streaming an answer")
         yield sse_frame("error", {"detail": "Internal server error."})
+
+
+async def closing_stream(
+    events: Iterator[StreamEvent], frames: Iterator[str]
+) -> AsyncIterator[str]:
+    """Send `frames`, then close the answer stream `events` behind them, also when the client
+    disconnects. Closing it in the request's own task ends the model call at once and logs
+    the `query` event with the request id, instead of whenever the generator is collected."""
+    try:
+        async for frame in iterate_in_threadpool(frames):
+            yield frame
+    finally:
+        close = getattr(events, "close", None)
+        if callable(close):
+            close()
 
 
 WAIT_DESCRIPTION = (
@@ -241,9 +258,10 @@ def close_job_manager() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    settings = app.dependency_overrides.get(get_settings, get_settings)()
+    configure_logging(settings.log_level, settings.log_format)
     # Parse the API keys now, so a malformed CITERAG_API_KEYS stops the server at startup
-    # instead of failing every request. The open-API notice is a warning because uvicorn
-    # does not configure application loggers, so INFO would never be shown.
+    # instead of failing every request.
     keyring = app.dependency_overrides.get(get_keyring, get_keyring)()
     if not keyring.enabled:
         logger.warning("CITERAG_API_KEYS is not set: the API does not require authentication.")
@@ -468,10 +486,13 @@ def create_app(ui: bool | None = None) -> FastAPI:
         except GenerationError as exc:
             raise HTTPException(502, str(exc)) from exc
         return StreamingResponse(
-            sse_events(chain(first, events)), media_type="text/event-stream", headers=SSE_HEADERS
+            closing_stream(events, sse_events(chain(first, events))),
+            media_type="text/event-stream",
+            headers=SSE_HEADERS,
         )
 
     app.include_router(api)
+    app.add_middleware(RequestIdMiddleware)
 
     if get_settings().ui if ui is None else ui:
 

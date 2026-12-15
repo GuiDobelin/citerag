@@ -7,8 +7,10 @@ import httpx
 import typer
 
 from citerag.auth import DEFAULT_TENANT, hash_key, validate_tenant
+from citerag.config import Settings
 from citerag.evaluation import DatasetError, EvalReport, evaluate, load_dataset
 from citerag.llm import GenerationError
+from citerag.logs import configure_logging
 from citerag.models import Answer, Citation, Done, RetrievalMode, TextDelta
 from citerag.pipeline import RAG, RETRIEVAL_MODES
 
@@ -346,7 +348,15 @@ def serve(ctx: typer.Context, host: str = "127.0.0.1", port: int = 8000, reload:
             err=True,
         )
 
-    uvicorn.run("citerag.api:app", host=host, port=port, reload=reload)
+    # The app configures logging at startup (CITERAG_LOG_LEVEL/CITERAG_LOG_FORMAT). For JSON,
+    # do it now and keep uvicorn from installing its text handlers, so that its first lines
+    # ("Started server process") are JSON too.
+    settings = Settings()
+    options: dict = {"log_level": settings.log_level.lower()}
+    if settings.log_format == "json":
+        configure_logging(settings.log_level, settings.log_format)
+        options["log_config"] = None
+    uvicorn.run("citerag.api:app", host=host, port=port, reload=reload, **options)
 
 
 if __name__ == "__main__":
