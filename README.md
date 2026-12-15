@@ -412,6 +412,8 @@ All settings are environment variables (or entries in `.env`).
 | `CITERAG_MAX_JOBS`         | `1000`                   | Jobs retained in memory; the oldest finished ones are dropped first. |
 | `CITERAG_MAX_PENDING_JOBS` | `20`                     | Queued plus running jobs before new ones get `503`. Each holds its upload in memory. |
 | `CITERAG_MAX_PENDING_JOBS_PER_TENANT` | unset          | Queued plus running jobs of one tenant before its new ones get `429`. Unset means no per-tenant cap. |
+| `CITERAG_LOG_LEVEL`        | `INFO`                   | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`, for citerag and uvicorn. See [Observability](#observability). |
+| `CITERAG_LOG_FORMAT`       | `text`                   | `text`, or `json` for one JSON object per line. |
 
 [models]: https://qdrant.github.io/fastembed/examples/Supported_Models/
 [rerankers]: https://qdrant.github.io/fastembed/examples/Supported_Models/#supported-rerank-cross-encoder-models
@@ -465,6 +467,41 @@ it instead of duplicating it.
   `GET /jobs/{job_id}` through sticky sessions or on the same instance. The indexed documents
   themselves are in the store and are not affected.
 - **Costs:** lower `CITERAG_CLAUDE_EFFORT` or `CITERAG_TOP_K`, or use a smaller model.
+
+## Observability
+
+### Logs
+
+Set `CITERAG_LOG_FORMAT=json` to get one JSON object per line on stderr, ready for a log
+collector (Loki, CloudWatch, Datadog, `docker logs | jq`). uvicorn's startup and access lines
+use the same format. Every line has `timestamp` (UTC), `level`, `logger`, `message` and
+`request_id`:
+
+- **Request ids.** Each HTTP request gets an id, taken from an incoming `X-Request-ID` header
+  when it is a plausible id (1–128 letters, digits, `.`, `_`, `:` or `-`) and generated
+  otherwise. It is returned in the `X-Request-ID` response header and attached to every line
+  logged while the request is handled, including streamed answers, so a user's report of a bad
+  answer can be traced to its log lines.
+- **One `query` event per question**, from `POST /query`, `POST /query/stream` and the CLI:
+
+```json
+{"timestamp": "2026-12-15T12:18:16.889+00:00", "level": "INFO", "logger": "citerag.pipeline",
+ "message": "query ok", "request_id": "demo-1", "event": "query", "tenant": "default",
+ "mode": "hybrid", "k": 5, "doc_filter": null, "reranked": false, "hits": 1,
+ "retrieval_ms": 0.3, "total_ms": 1840.2, "outcome": "ok", "error": null,
+ "model": "claude-opus-5-5", "citations": 1, "input_tokens": 2310, "output_tokens": 164,
+ "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "cost_usd": 0.01252}
+```
+
+`outcome` is `ok`, `error` (logged as a `WARNING`, with the exception type in `error`) or
+`cancelled` when the client disconnected mid-stream; a streamed answer is logged once, when it
+ends. `doc_filter` is the number of `doc_ids` the question was restricted to. Token and cost
+fields are `null` when no model was called (the `extractive` generator, or no matching
+passages). The question, the documents, the answer and API keys are never logged.
+
+With the default `text` format the same lines read
+`2026-12-15 12:18:16,889 INFO citerag.pipeline [demo-1] query ok`, without the fields.
+`CITERAG_LOG_LEVEL=WARNING` keeps only failures.
 
 ## Evaluation
 

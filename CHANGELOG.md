@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   built-in table of Claude models. `CITERAG_MODEL_PRICES` adds or overrides prices; unknown
   models get `cost_usd: null`. With a server-side fallback, every attempt is counted at its
   own model's price (#89).
+- Structured logging: `CITERAG_LOG_FORMAT=json` writes one JSON object per line (uvicorn's
+  lines included) and `CITERAG_LOG_LEVEL` sets the level. Every HTTP request gets an id, from
+  a valid incoming `X-Request-ID` or a new one, returned in the `X-Request-ID` header and
+  attached to every line logged while handling it. Each question logs one `query` event with
+  tenant, retrieval mode, `k`, hits, latencies, outcome, model, tokens and cost, but never the
+  question, documents, answer or keys; streamed answers log when they end, also when the
+  client disconnects (#90).
 
 ### Fixed
 
@@ -27,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The `qdrant` extra now requires `qdrant-client>=1.16`, and `docker-compose.yml` runs Qdrant
   v1.16.3 (was v1.15.4), the first versions with collection metadata.
+- A streamed answer whose client disconnects now closes the model stream at once instead of
+  when the generator is garbage-collected.
 
 ## [0.8.0] - 2026-12-11
 
