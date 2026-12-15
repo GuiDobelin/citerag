@@ -63,6 +63,10 @@ class Settings(BaseSettings):
     max_pending_jobs: int = Field(20, ge=1)
     max_pending_jobs_per_tenant: int | None = Field(None, ge=1)
 
+    # Logging, configured when the API starts: `text` lines or one JSON object per line.
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    log_format: Literal["text", "json"] = "text"
+
     @field_validator("model_prices", mode="before")
     @classmethod
     def _empty_means_no_prices(cls, value: object) -> object:
@@ -71,6 +75,17 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return json.loads(value) if value.strip() else {}
         return value
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _upper(cls, value: object) -> object:
+        # Accept `info` as well as `INFO`, like the logging module and uvicorn do.
+        return value.strip().upper() if isinstance(value, str) else value
+
+    @field_validator("log_format", mode="before")
+    @classmethod
+    def _lower(cls, value: object) -> object:
+        return value.strip().lower() if isinstance(value, str) else value
 
     @field_validator("max_pending_jobs_per_tenant", mode="before")
     @classmethod
