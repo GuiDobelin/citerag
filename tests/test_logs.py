@@ -7,9 +7,10 @@ import pytest
 from conftest import BERLIN, LISBON
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from starlette.requests import ClientDisconnect
 from test_api_stream import parse_sse
 
-from citerag.api import closing_stream, create_app, get_keyring, get_rag, get_settings
+from citerag.api import AnswerStreamResponse, create_app, get_keyring, get_rag, get_settings
 from citerag.auth import KeyRing
 from citerag.config import Settings
 from citerag.llm import ExtractiveGenerator, GenerationError
@@ -17,6 +18,7 @@ from citerag.logs import (
     UVICORN_LOGGERS,
     CiteragHandler,
     JSONFormatter,
+    RequestIdMiddleware,
     configure_logging,
     request_id,
     valid_request_id,
@@ -133,7 +135,7 @@ def test_valid_request_ids_are_accepted(value):
 
 
 @pytest.mark.parametrize(
-    "value", [None, "", "a" * 129, "has space", "line\nbreak", 'quo"te', "ünï", "a,b"]
+    "value", [None, "", "-", ".x", "a" * 129, "has space", "line\nbreak", 'quo"te', "ünï", "a,b"]
 )
 def test_invalid_request_ids_are_rejected(value):
     assert valid_request_id(value) is None
@@ -338,25 +340,59 @@ def test_a_stream_consumed_up_to_done_logs_ok_once_closed(indexed, logs):
     assert [e["outcome"] for e in logs.events()] == ["ok"]
 
 
-def test_closing_stream_closes_the_answer_stream_when_the_client_goes_away(indexed, logs):
+@pytest.mark.parametrize("spec_version", ["2.3", "2.4"])
+def test_the_answer_stream_is_closed_and_logged_when_the_client_disconnects(
+    indexed, logs, spec_version
+):
+    """Through the real response: uvicorn (ASGI 2.3) reports a disconnect by cancelling the
+    response, ASGI 2.4 servers by failing `send`; both must close the stream at once."""
+    closed = []
+
     class Endless(ExtractiveGenerator):
         def stream(self, question, hits):
-            while True:
-                yield TextDelta(text="more ")
+            try:
+                while True:
+                    yield TextDelta(text="more ")
+            finally:
+                closed.append(True)
 
     indexed.generator = Endless()
     events = indexed.ask_stream(QUESTION)
     frames = (f"{type(e).__name__}\n" for e in events)
+    app = RequestIdMiddleware(AnswerStreamResponse(frames, events))
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": spec_version},
+        "method": "POST",
+        "path": "/query/stream",
+        "headers": [(b"x-request-id", b"gone-1")],
+    }
+    bodies = []
+    gone = asyncio.Event()
 
-    async def disconnect_after_two() -> list[str]:
-        body = closing_stream(events, frames)
-        received = [await anext(body), await anext(body)]
-        await body.aclose()  # what the server does when the client disconnects
-        return received
+    async def receive():
+        await gone.wait()
+        return {"type": "http.disconnect"}
 
-    with request_id("gone-1"):
-        assert asyncio.run(disconnect_after_two()) == ["TextDelta\n"] * 2
+    async def send(message):
+        if message["type"] == "http.response.body":
+            if len(bodies) == 2:
+                gone.set()
+                if spec_version == "2.4":
+                    raise OSError("connection reset")
+                await asyncio.sleep(1)  # cancelled by the disconnect listener
+            bodies.append(message["body"])
 
+    async def serve():
+        try:
+            await asyncio.wait_for(app(scope, receive, send), timeout=5)
+        except ClientDisconnect:
+            assert spec_version == "2.4"
+
+    asyncio.run(serve())
+
+    assert bodies == [b"TextDelta\n"] * 2
+    assert closed == [True]
     [event] = logs.events()
     assert event["outcome"] == "cancelled" and event["request_id"] == "gone-1"
 
@@ -467,3 +503,11 @@ def test_serve_passes_the_log_level_and_sets_up_json_before_uvicorn(
         assert len(ours) == 1 and isinstance(ours[0].formatter, JSONFormatter)
     else:
         assert "log_config" not in options
+
+
+def test_log_format_none_leaves_handlers_to_the_deployment(restore_logging):
+    configure_logging("INFO", "text")
+    configure_logging("DEBUG", "none")
+    assert not [h for h in logging.getLogger().handlers if isinstance(h, CiteragHandler)]
+    assert logging.getLogger("citerag").level == logging.DEBUG
+    assert Settings(_env_file=None, log_format="NONE").log_format == "none"

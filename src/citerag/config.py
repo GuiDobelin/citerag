@@ -63,9 +63,10 @@ class Settings(BaseSettings):
     max_pending_jobs: int = Field(20, ge=1)
     max_pending_jobs_per_tenant: int | None = Field(None, ge=1)
 
-    # Logging, configured when the API starts: `text` lines or one JSON object per line.
+    # Logging, configured when the API starts: `text` lines, one JSON object per line, or
+    # `none` to leave handlers to the deployment's own logging configuration.
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
-    log_format: Literal["text", "json"] = "text"
+    log_format: Literal["text", "json", "none"] = "text"
 
     @field_validator("model_prices", mode="before")
     @classmethod

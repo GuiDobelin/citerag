@@ -18,12 +18,13 @@ from typing import Literal
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-LogFormat = Literal["text", "json"]
+LogFormat = Literal["text", "json", "none"]
 
 REQUEST_ID_HEADER = "X-Request-ID"
 # Accept the ids proxies and tracers send (UUIDs, hex trace ids, `name.1234`), but nothing
 # that could forge a log line or a header: no spaces, quotes or control characters.
-_REQUEST_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
+# It starts with a letter or digit, so it can't be "-", the placeholder for "no request".
+_REQUEST_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
 
 request_id_var: ContextVar[str | None] = ContextVar("citerag_request_id", default=None)
 
@@ -122,23 +123,30 @@ def configure_logging(level: str = "INFO", fmt: LogFormat = "text") -> None:
 
     The handler goes on the root logger, so other libraries' warnings use the same format,
     but only the `citerag` logger's level is changed: third-party INFO chatter stays off.
-    Calling it again replaces the previous configuration.
+    Calling it again replaces the previous handler. JSON routes uvicorn's loggers through the
+    root logger for good; a later text configuration does not give them their handlers back.
+
+    `none` only sets the level and installs no handler, for deployments that configure
+    logging themselves (`uvicorn --log-config`, gunicorn); they can use `RequestIdFilter`
+    and `JSONFormatter` in their own handlers.
     """
-    if fmt not in ("text", "json"):
-        raise ValueError("log format must be 'text' or 'json'.")
+    if fmt not in ("text", "json", "none"):
+        raise ValueError("log format must be 'text', 'json' or 'none'.")
     numeric = logging.getLevelName(level.upper())
     if not isinstance(numeric, int):
         raise ValueError(f"Unknown log level {level!r}.")
 
-    handler = CiteragHandler()
-    handler.addFilter(RequestIdFilter())
-    handler.setFormatter(JSONFormatter() if fmt == "json" else logging.Formatter(TEXT_FORMAT))
-
     root = logging.getLogger()
     for old in [h for h in root.handlers if isinstance(h, CiteragHandler)]:
         root.removeHandler(old)
-    root.addHandler(handler)
     logging.getLogger("citerag").setLevel(numeric)
+    if fmt == "none":
+        return
+
+    handler = CiteragHandler()
+    handler.addFilter(RequestIdFilter())
+    handler.setFormatter(JSONFormatter() if fmt == "json" else logging.Formatter(TEXT_FORMAT))
+    root.addHandler(handler)
 
     if fmt == "json":
         for name in UVICORN_LOGGERS:

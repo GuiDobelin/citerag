@@ -8,6 +8,7 @@ from functools import lru_cache
 from itertools import chain
 from pathlib import Path
 
+import anyio
 from fastapi import (
     APIRouter,
     Depends,
@@ -22,9 +23,9 @@ from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from starlette.concurrency import iterate_in_threadpool
+from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
-from starlette.types import Scope
+from starlette.types import Receive, Scope, Send
 
 from citerag import __version__
 from citerag.auth import DEFAULT_TENANT, KeyRing
@@ -84,19 +85,28 @@ def sse_events(events: Iterable[StreamEvent]) -> Iterator[str]:
         yield sse_frame("error", {"detail": "Internal server error."})
 
 
-async def closing_stream(
-    events: Iterator[StreamEvent], frames: Iterator[str]
-) -> AsyncIterator[str]:
-    """Send `frames`, then close the answer stream `events` behind them, also when the client
-    disconnects. Closing it in the request's own task ends the model call at once and logs
-    the `query` event with the request id, instead of whenever the generator is collected."""
-    try:
-        async for frame in iterate_in_threadpool(frames):
-            yield frame
-    finally:
-        close = getattr(events, "close", None)
-        if callable(close):
-            close()
+class AnswerStreamResponse(StreamingResponse):
+    """An SSE response that closes the answer stream `events` once the response is over:
+    sent in full, failed, or abandoned by the client, whichever way the server reports a
+    disconnect (cancellation, or `ClientDisconnect` on ASGI 2.4 servers).
+
+    Closing it here, in the request's own task, ends the model call at once and logs the
+    `query` event with the request id, instead of whenever the generator is collected. The
+    close runs in a worker thread, since it may close an HTTP connection to the model API.
+    """
+
+    def __init__(self, frames: Iterator[str], events: Iterator[StreamEvent]) -> None:
+        super().__init__(frames, media_type="text/event-stream", headers=SSE_HEADERS)
+        self.events = events
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            close = getattr(self.events, "close", None)
+            if callable(close):
+                with anyio.CancelScope(shield=True):
+                    await run_in_threadpool(close)
 
 
 WAIT_DESCRIPTION = (
@@ -485,11 +495,7 @@ def create_app(ui: bool | None = None) -> FastAPI:
             first = []
         except GenerationError as exc:
             raise HTTPException(502, str(exc)) from exc
-        return StreamingResponse(
-            closing_stream(events, sse_events(chain(first, events))),
-            media_type="text/event-stream",
-            headers=SSE_HEADERS,
-        )
+        return AnswerStreamResponse(sse_events(chain(first, events)), events)
 
     app.include_router(api)
     app.add_middleware(RequestIdMiddleware)
