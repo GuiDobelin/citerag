@@ -34,7 +34,7 @@ class RAGRegistry:
             nonlocal models
             if models is None:
                 models = RAG.models_from_settings(s)
-            return models.with_store(store_for(s, tenant, models.embedder.dim))
+            return models.with_store(store_for(s, tenant, models.embedder.dim), tenant)
 
         return cls(build)
 
