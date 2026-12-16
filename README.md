@@ -607,6 +607,9 @@ Small, standalone tools built alongside citerag:
 - [citerag-mcp](https://github.com/GuiDobelin/citerag-mcp): an MCP server that lets Claude
   Desktop, Claude Code, Cursor and other MCP clients ask your citerag documents and get answers
   with numbered sources, with read-only and opt-in delete modes.
+- [prompt-snapshot](https://github.com/GuiDobelin/prompt-snapshot): snapshot tests for LLM
+  prompts: a pytest fixture that stores the exact prompt your code builds, fails with a readable
+  diff and token delta when it changes, and a CLI with a prompt-size budget for CI.
 
 ## Development
 
