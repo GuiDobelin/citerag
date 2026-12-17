@@ -523,11 +523,10 @@ def create_app(ui: bool | None = None, metrics: bool | Metrics | None = None) ->
     app.include_router(api)
     app.add_middleware(RequestIdMiddleware)
 
-    settings = get_settings()
     if metrics is None:
-        metrics = settings.metrics
+        metrics = get_settings().metrics
     if metrics is True:
-        metrics = Metrics(tenant_label=settings.metrics_tenant_label)
+        metrics = Metrics(tenant_label=get_settings().metrics_tenant_label)
     if isinstance(metrics, Metrics):
         app.state.metrics = registry = metrics
 
@@ -539,7 +538,7 @@ def create_app(ui: bool | None = None, metrics: bool | Metrics | None = None) ->
         # Outermost, so it times the whole request and sees the final status.
         app.add_middleware(MetricsMiddleware, metrics=registry)
 
-    if settings.ui if ui is None else ui:
+    if get_settings().ui if ui is None else ui:
 
         @app.get("/", include_in_schema=False)
         def root(request: Request) -> RedirectResponse:

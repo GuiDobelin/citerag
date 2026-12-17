@@ -21,6 +21,7 @@ __all__ = ["CONTENT_TYPE", "Metrics", "MetricsMiddleware"]
 
 METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
 UNMATCHED_ROUTE = "<unmatched>"
+CLIENT_CLOSED = 499
 
 # Answers from a large model take seconds to a minute or more, well past the default buckets.
 SLOW_BUCKETS = (0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 30, 60, 120, 300)
@@ -137,14 +138,16 @@ class Metrics:
         return generate_latest(self.registry)
 
 
-def route_template(scope: Scope) -> str:
-    """The path template of the route that handled the request, or `UNMATCHED_ROUTE`."""
+def route_template(scope: Scope, request_scope: Scope | None = None) -> str:
+    """The path template of the route that handled the request, or `UNMATCHED_ROUTE`.
+
+    `request_scope` is a copy of the scope taken before routing, to match against on Starlette
+    versions that don't record `scope["route"]` (routing rewrites the path inside mounts)."""
     route = scope.get("route")
     if route is None:
-        # Starlette versions before `scope["route"]` existed: match the routes again.
         router = scope.get("router")
         for candidate in getattr(router, "routes", ()):
-            match, _ = candidate.matches(scope)
+            match, _ = candidate.matches(request_scope or scope)
             if match is not Match.NONE:
                 route = candidate
                 break
@@ -153,7 +156,10 @@ def route_template(scope: Scope) -> str:
 
 
 class MetricsMiddleware:
-    """Records every HTTP request in `metrics`, and every question asked while handling it."""
+    """Records every HTTP request in `metrics`, and every question asked while handling it.
+
+    A request whose response never started is counted as 500 if it raised, and as
+    `CLIENT_CLOSED` (499, nginx's code) if it was cancelled because the client went away."""
 
     def __init__(self, app: ASGIApp, metrics: Metrics) -> None:
         self.app = app
@@ -164,7 +170,8 @@ class MetricsMiddleware:
             await self.app(scope, receive, send)
             return
         started = time.perf_counter()
-        status = 500
+        request_scope = dict(scope)
+        status: int | None = None
 
         async def send_with_status(message: Message) -> None:
             nonlocal status
@@ -175,7 +182,14 @@ class MetricsMiddleware:
         try:
             with observe_queries(self.metrics.observe_query):
                 await self.app(scope, receive, send_with_status)
+        except Exception:
+            if status is None:
+                status = 500
+            raise
         finally:
             self.metrics.observe_request(
-                scope["method"], route_template(scope), status, time.perf_counter() - started
+                scope["method"],
+                route_template(scope, request_scope),
+                CLIENT_CLOSED if status is None else status,
+                time.perf_counter() - started,
             )
