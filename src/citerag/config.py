@@ -68,6 +68,13 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     log_format: Literal["text", "json", "none"] = "text"
 
+    # Prometheus metrics at GET /metrics, off by default: they reveal traffic volume. With a
+    # token, scrapers must send `Authorization: Bearer <token>`. Tenant names are only a label
+    # when `metrics_tenant_label` is on, since they can name customers.
+    metrics: bool = False
+    metrics_token: SecretStr = SecretStr("")
+    metrics_tenant_label: bool = False
+
     @field_validator("model_prices", mode="before")
     @classmethod
     def _empty_means_no_prices(cls, value: object) -> object:

@@ -1,3 +1,4 @@
+import hmac
 import json
 import logging
 import mimetypes
@@ -43,6 +44,7 @@ from citerag.jobs import (
 from citerag.llm import GenerationError
 from citerag.loaders import UnsupportedFileError
 from citerag.logs import RequestIdMiddleware, configure_logging
+from citerag.metrics import CONTENT_TYPE, Metrics, MetricsMiddleware
 from citerag.models import Answer, DocumentInfo, Done, RetrievalMode, StreamEvent
 from citerag.pipeline import RAG
 from citerag.tenants import RAGRegistry
@@ -275,6 +277,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     keyring = app.dependency_overrides.get(get_keyring, get_keyring)()
     if not keyring.enabled:
         logger.warning("CITERAG_API_KEYS is not set: the API does not require authentication.")
+    elif getattr(app.state, "metrics", None) and not settings.metrics_token.get_secret_value():
+        logger.warning(
+            "GET /metrics needs no credentials: set CITERAG_METRICS_TOKEN, or keep the endpoint"
+            " off the public network."
+        )
     yield
     close_job_manager()
 
@@ -345,8 +352,24 @@ class UIFiles(StaticFiles):
         return response
 
 
-def create_app(ui: bool | None = None) -> FastAPI:
-    """Build the API. `ui` serves the web UI at /ui; it defaults to `CITERAG_UI`."""
+def check_metrics_token(
+    bearer: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    settings: Settings = Depends(get_settings),
+) -> None:
+    """Require `Authorization: Bearer <CITERAG_METRICS_TOKEN>` when that token is set. API
+    keys don't grant access: metrics cover every tenant."""
+    expected = settings.metrics_token.get_secret_value()
+    if not expected:
+        return
+    given = bearer.credentials if bearer is not None else ""
+    if not hmac.compare_digest(given.encode(), expected.encode()):
+        raise HTTPException(401, "Invalid metrics token.", headers={"WWW-Authenticate": "Bearer"})
+
+
+def create_app(ui: bool | None = None, metrics: bool | Metrics | None = None) -> FastAPI:
+    """Build the API. `ui` serves the web UI at /ui; it defaults to `CITERAG_UI`. `metrics`
+    serves Prometheus metrics at /metrics, recorded in a new `Metrics` (or the one given); it
+    defaults to `CITERAG_METRICS`."""
     app = FastAPI(
         title="citerag",
         version=__version__,
@@ -500,7 +523,23 @@ def create_app(ui: bool | None = None) -> FastAPI:
     app.include_router(api)
     app.add_middleware(RequestIdMiddleware)
 
-    if get_settings().ui if ui is None else ui:
+    settings = get_settings()
+    if metrics is None:
+        metrics = settings.metrics
+    if metrics is True:
+        metrics = Metrics(tenant_label=settings.metrics_tenant_label)
+    if isinstance(metrics, Metrics):
+        app.state.metrics = registry = metrics
+
+        @app.get("/metrics", include_in_schema=False, dependencies=[Depends(check_metrics_token)])
+        def prometheus_metrics(job_manager: JobManager = Depends(get_job_manager)) -> Response:
+            registry.set_jobs(job_manager.counts())
+            return Response(registry.render(), media_type=CONTENT_TYPE)
+
+        # Outermost, so it times the whole request and sees the final status.
+        app.add_middleware(MetricsMiddleware, metrics=registry)
+
+    if settings.ui if ui is None else ui:
 
         @app.get("/", include_in_schema=False)
         def root(request: Request) -> RedirectResponse:
