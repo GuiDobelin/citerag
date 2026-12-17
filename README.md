@@ -121,11 +121,12 @@ offline extractive generator, so the answer quotes the passages verbatim.)
 | `POST`   | `/query`              | `{"question": "...", "top_k": 5, "doc_ids": [...]}`  |
 | `POST`   | `/query/stream`       | Same body as `/query`; streams Server-Sent Events.   |
 | `GET`    | `/health`             | Liveness check.                                      |
+| `GET`    | `/metrics`            | Prometheus metrics, with `CITERAG_METRICS=true`.     |
 
 ### Authentication
 
-Set `CITERAG_API_KEYS` to require an API key on every endpoint except `/health` and the
-OpenAPI docs. Each entry is `tenant:key`, separated by commas or newlines, and a tenant may
+Set `CITERAG_API_KEYS` to require an API key on every endpoint except `/health`, `/metrics`
+(see [Metrics](#metrics)) and the OpenAPI docs. Each entry is `tenant:key`, separated by commas or newlines, and a tenant may
 have several keys for rotation. To keep the secret itself out of the configuration, give the
 key's SHA-256 instead, as `tenant:sha256:<hex>`. `citerag keygen [TENANT]` (tenant defaults to
 `--tenant`/`CITERAG_TENANT`, else `default`) makes a strong random key and prints it with that hashed entry:
@@ -414,6 +415,9 @@ All settings are environment variables (or entries in `.env`).
 | `CITERAG_MAX_PENDING_JOBS_PER_TENANT` | unset          | Queued plus running jobs of one tenant before its new ones get `429`. Unset means no per-tenant cap. |
 | `CITERAG_LOG_LEVEL`        | `INFO`                   | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`, for citerag and uvicorn. See [Observability](#observability). |
 | `CITERAG_LOG_FORMAT`       | `text`                   | `text`, `json` (one JSON object per line) or `none` (keep your own logging configuration). |
+| `CITERAG_METRICS`          | `false`                  | Serve Prometheus metrics at `GET /metrics`. See [Metrics](#metrics). |
+| `CITERAG_METRICS_TOKEN`    | *(empty)*                | If set, `/metrics` requires `Authorization: Bearer <token>`. API keys don't grant access. |
+| `CITERAG_METRICS_TENANT_LABEL` | `false`              | Add a `tenant` label to the question, token and cost metrics. |
 
 [models]: https://qdrant.github.io/fastembed/examples/Supported_Models/
 [rerankers]: https://qdrant.github.io/fastembed/examples/Supported_Models/#supported-rerank-cross-encoder-models
@@ -508,6 +512,62 @@ If you configure logging yourself (`uvicorn --log-config`, gunicorn), set
 `citerag.logs.RequestIdFilter` and `citerag.logs.JSONFormatter` in yours to keep the request
 ids. Unhandled exceptions (HTTP 500) are logged by the server outside the request, so their
 traceback has no `request_id`.
+
+### Metrics
+
+Set `CITERAG_METRICS=true` to serve [Prometheus](https://prometheus.io/) metrics at
+`GET /metrics`. The endpoint is off by default because it reveals traffic volume, and it does
+not take API keys (it covers every tenant): set `CITERAG_METRICS_TOKEN` and scrape with that
+token, or keep `/metrics` off the public network.
+
+| Metric | Type | Labels |
+|---|---|---|
+| `citerag_http_requests_total` | counter | `method`, `route`, `status` |
+| `citerag_http_request_duration_seconds` | histogram | `method`, `route` |
+| `citerag_questions_total` | counter | `mode`, `outcome` (`ok`, `error`, `cancelled`) |
+| `citerag_retrieval_duration_seconds` | histogram | `mode` |
+| `citerag_generation_duration_seconds` | histogram | `model` (answered questions only) |
+| `citerag_tokens_total` | counter | `model`, `kind` (`input`, `output`, `cache_creation`, `cache_read`) |
+| `citerag_cost_usd_total` | counter | `model` (models with a known price) |
+| `citerag_ingestion_jobs` | gauge | `status` (jobs retained in memory) |
+| `citerag_ingestion_queue_depth` | gauge | (queued + running jobs) |
+
+Labels stay bounded: `route` is the route template (`/jobs/{job_id}`, never the raw path, and
+`<unmatched>` for unknown paths) and unusual HTTP methods are counted as `OTHER`. Tenant names
+can identify customers, so they are only added as a `tenant` label to the question, token and
+cost metrics with `CITERAG_METRICS_TENANT_LABEL=true`. Questions are counted from the same
+data as the `query` log event, so the two always agree; the CLI is not counted. A streamed
+answer's HTTP duration runs until its last event.
+
+Each process keeps its own metrics in memory, so with several replicas scrape every one (as
+Prometheus does with service discovery) and aggregate with `sum by (...)`. Restarting a
+process resets its counters, which `rate()` and `increase()` handle.
+
+```yaml
+# prometheus.yml
+scrape_configs:
+  - job_name: citerag
+    authorization:
+      credentials_file: /etc/prometheus/citerag-metrics-token  # CITERAG_METRICS_TOKEN
+    static_configs:
+      - targets: ["citerag:8000"]
+```
+
+Some queries for dashboards and alerts:
+
+```promql
+# p95 latency of answers over 5 minutes
+histogram_quantile(0.95, sum by (le) (rate(citerag_http_request_duration_seconds_bucket{route="/query"}[5m])))
+
+# Estimated spend per hour, by model
+sum by (model) (increase(citerag_cost_usd_total[1h]))
+
+# Share of questions that failed
+sum(rate(citerag_questions_total{outcome="error"}[5m])) / sum(rate(citerag_questions_total[5m]))
+
+# Ingestion backlog
+citerag_ingestion_queue_depth
+```
 
 ## Evaluation
 
