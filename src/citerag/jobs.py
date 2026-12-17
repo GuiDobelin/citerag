@@ -13,7 +13,7 @@ import uuid
 from collections.abc import Callable
 from concurrent.futures import Executor, ThreadPoolExecutor
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel
 
@@ -213,6 +213,15 @@ class JobManager:
                 for job in reversed(self._jobs.values())
                 if (status is None or job.status == status) and self._owned_by(job.id, tenant)
             ]
+
+    def counts(self) -> dict[JobStatus, int]:
+        """How many retained jobs are in each status, every status included."""
+        with self._lock:
+            self._purge_expired()
+            counts: dict[JobStatus, int] = dict.fromkeys(get_args(JobStatus), 0)
+            for job in self._jobs.values():
+                counts[job.status] += 1
+            return counts
 
     def _owned_by(self, job_id: str, tenant: str | None) -> bool:
         return tenant is None or self._tenants[job_id] == tenant

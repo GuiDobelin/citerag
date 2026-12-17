@@ -3,8 +3,9 @@ import hashlib
 import logging
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import get_args
 
 from citerag import loaders
@@ -27,6 +28,23 @@ RETRIEVAL_MODES: tuple[RetrievalMode, ...] = get_args(RetrievalMode)
 # In hybrid mode each retriever returns this many times `k` candidates before fusion, so a
 # chunk ranked just below `k` by both retrievers can still win.
 CANDIDATE_FACTOR = 4
+
+QueryObserver = Callable[[dict], None]
+_query_observer: ContextVar[QueryObserver | None] = ContextVar(
+    "citerag_query_observer", default=None
+)
+
+
+@contextmanager
+def observe_queries(observer: QueryObserver) -> Iterator[None]:
+    """Pass the fields of the `query` event of every question asked in this context to
+    `observer` too, e.g. to count them as metrics. A question belongs to the context it was
+    asked in, so a streamed answer reaches the observer even if it ends elsewhere."""
+    token = _query_observer.set(observer)
+    try:
+        yield
+    finally:
+        _query_observer.reset(token)
 
 
 def store_for(settings: Settings, tenant: str, dim: int) -> VectorStore:
@@ -352,6 +370,7 @@ class QueryLog:
             "retrieval_ms": None,
         }
         self.model = getattr(rag.generator, "name", None)
+        self.observer = _query_observer.get()
         self.done = False
 
     def retrieved(self, hits: list[Hit]) -> None:
@@ -386,6 +405,12 @@ class QueryLog:
         }
         level = logging.WARNING if error else logging.INFO
         logger.log(level, "query %s", outcome, extra=fields)
+        if self.observer is not None:
+            try:
+                self.observer(fields)
+            except Exception:
+                # Metrics are best effort: never fail or lose the answer because of them.
+                logger.exception("Query observer failed")
 
     def _elapsed_ms(self) -> float:
         return round((time.perf_counter() - self.started) * 1000, 1)
