@@ -1,8 +1,11 @@
+import asyncio
+
 import pytest
 from conftest import LISBON, HeldExecutor
 from fastapi.testclient import TestClient
 from prometheus_client.parser import text_string_to_metric_families
 from pydantic import SecretStr
+from starlette.routing import Mount, Route, Router
 from test_api_stream import parse_sse
 from test_usage import _generator, _response, _usage
 
@@ -11,7 +14,7 @@ from citerag.auth import KeyRing
 from citerag.config import Settings
 from citerag.jobs import JobManager
 from citerag.llm import GenerationError
-from citerag.metrics import UNMATCHED_ROUTE, Metrics
+from citerag.metrics import UNMATCHED_ROUTE, Metrics, MetricsMiddleware, route_template
 from citerag.models import Answer
 from citerag.pipeline import observe_queries
 
@@ -300,3 +303,40 @@ def test_job_gauges_follow_the_queue(rag):
 def test_job_counts_include_every_status():
     manager = JobManager(executor=HeldExecutor())
     assert manager.counts() == {"queued": 0, "running": 0, "succeeded": 0, "failed": 0}
+
+
+# Review follow-ups
+
+
+def test_a_cancelled_request_is_counted_as_client_closed():
+    async def cancelled(scope, receive, send):
+        raise asyncio.CancelledError
+
+    metrics = Metrics()
+    middleware = MetricsMiddleware(cancelled, metrics)
+    scope = {"type": "http", "method": "POST", "path": "/query", "headers": []}
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(middleware(scope, None, None))
+    text = metrics.render().decode()
+    labels = {"method": "POST", "route": UNMATCHED_ROUTE, "status": "499"}
+    assert value(text, "citerag_http_requests_total", **labels) == 1
+
+
+def test_route_fallback_matches_the_path_before_routing_rewrote_it():
+    router = Router([Mount("/ui", app=Router([])), Route("/health", lambda r: None)])
+    before = {"type": "http", "method": "GET", "path": "/ui/app.js", "root_path": ""}
+    # What a mount leaves in the scope on Starlette versions without `scope["route"]`.
+    after = {**before, "router": router, "path": "/app.js", "root_path": "/ui"}
+    assert route_template(after, before) == "/ui"
+    health = {"type": "http", "method": "GET", "path": "/health", "root_path": ""}
+    assert route_template({**health, "router": router}, health) == "/health"
+
+
+def test_explicit_arguments_do_not_read_the_settings(monkeypatch):
+    monkeypatch.setenv("CITERAG_MODEL_PRICES", "{not json")
+    get_settings.cache_clear()
+    try:
+        app = create_app(ui=False, metrics=Metrics())
+    finally:
+        get_settings.cache_clear()
+    assert any(getattr(r, "path", None) == "/metrics" for r in app.routes)

@@ -536,8 +536,11 @@ Labels stay bounded: `route` is the route template (`/jobs/{job_id}`, never the 
 `<unmatched>` for unknown paths) and unusual HTTP methods are counted as `OTHER`. Tenant names
 can identify customers, so they are only added as a `tenant` label to the question, token and
 cost metrics with `CITERAG_METRICS_TENANT_LABEL=true`. Questions are counted from the same
-data as the `query` log event, so the two always agree; the CLI is not counted. A streamed
-answer's HTTP duration runs until its last event.
+data as the `query` log event, so the two always agree; the CLI is not counted. For a
+streamed answer, the HTTP and generation durations run until the client has read the last
+event. With a server-side fallback, the tokens and cost of every attempt are counted under the
+model that gave the answer. Requests the client abandoned before a response started are
+counted with status `499`.
 
 Each process keeps its own metrics in memory, so with several replicas scrape every one (as
 Prometheus does with service discovery) and aggregate with `sum by (...)`. Restarting a
