@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tenant, retrieval mode, `k`, hits, latencies, outcome, model, tokens and cost, but never the
   question, documents, answer or keys; streamed answers log when they end, also when the
   client disconnects (#90).
+- Prometheus metrics at `GET /metrics` with `CITERAG_METRICS=true`: HTTP requests and latency
+  by route template, questions by mode and outcome, retrieval and generation latency, tokens
+  by kind, estimated cost in USD, and ingestion jobs by status with the queue depth. Tenant
+  names are a label only with `CITERAG_METRICS_TENANT_LABEL=true`, and
+  `CITERAG_METRICS_TOKEN` protects the endpoint with a bearer token. New dependency:
+  `prometheus-client` (#91).
 
 ### Fixed
 
