@@ -645,6 +645,7 @@ line, with its line number in the message.
 - [x] Ingest web pages by URL
 - [ ] Reproducible retrieval benchmark in this README
 - [x] Minimal web UI (upload, chat with citations, ask about selected documents)
+- [x] Observability: structured logs, Prometheus metrics, token usage and cost per question
 
 Ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
