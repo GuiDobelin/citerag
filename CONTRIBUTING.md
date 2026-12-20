@@ -13,6 +13,9 @@ Thanks for helping out. Bug reports, ideas and pull requests are all welcome.
 4. Make sure `pytest`, `ruff check .` and `ruff format --check .` pass. The web UI's
    JavaScript helpers are tested with `node --test tests/js/*.test.mjs`, which `pytest` also
    runs when Node.js is installed.
+   The exact request sent to Claude (system prompt, document blocks, options) is pinned in
+   `tests/snapshots/claude_request.txt`. If you change it on purpose, regenerate the file with
+   `CITERAG_UPDATE_SNAPSHOTS=1 pytest tests/test_request_snapshot.py` and commit the diff.
 5. Open a pull request describing what changed and why.
 
 Good first contributions are listed under the
