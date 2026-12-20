@@ -15,8 +15,7 @@ from citerag.llm import ClaudeGenerator
 from citerag.models import Chunk, Hit
 
 SNAPSHOT = Path(__file__).parent / "snapshots" / "claude_request.txt"
-# Never rewrite the snapshot in CI, where it would make the test pass unconditionally.
-UPDATE = os.environ.get("CITERAG_UPDATE_SNAPSHOTS") == "1" and not os.environ.get("CI")
+UPDATE = os.environ.get("CITERAG_UPDATE_SNAPSHOTS") == "1"
 
 
 class RecordingMessages:
@@ -66,6 +65,10 @@ def sent_request() -> dict:
 
 def test_claude_request_matches_snapshot():
     actual = render(sent_request())
+    # Rewriting the snapshot in CI would make the test pass unconditionally.
+    assert not (UPDATE and os.environ.get("CI")), (
+        "CITERAG_UPDATE_SNAPSHOTS=1 is refused while CI is set; unset CI to update the snapshot"
+    )
     if UPDATE:
         SNAPSHOT.parent.mkdir(exist_ok=True)
         SNAPSHOT.write_text(actual, encoding="utf-8", newline="\n")
