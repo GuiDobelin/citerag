@@ -5,6 +5,7 @@ import { initDocuments } from "./documents.js";
 import {
   createSSEParser,
   describeQuery,
+  describeUsage,
   formatCopyText,
   queryBody,
   scopeLabel,
@@ -121,6 +122,8 @@ class Turn {
       if (typeof payload.answer !== "string") throw new TypeError("done without an answer");
       payload.citations.forEach((citation, i) => this.addCitation(i + 1, citation));
       this.text = payload.answer;
+      const usage = describeUsage(payload.usage);
+      if (usage) this.box.append(el("p", "answer-usage", usage));
       this.finished = true;
       this.addCopyButton();
     } else if (event === "error") {

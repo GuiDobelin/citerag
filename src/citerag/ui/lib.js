@@ -235,6 +235,15 @@ export function describeQuery(body) {
   return parts.join(" · ");
 }
 
+/** Input and output tokens plus the server's estimate, or nothing for extractive answers. */
+export function describeUsage(usage) {
+  if (!usage) return "";
+  const input = usage.input_tokens.toLocaleString("en-US");
+  const output = usage.output_tokens.toLocaleString("en-US");
+  const cost = usage.cost_usd == null ? "cost unknown" : `~$${usage.cost_usd.toFixed(4)}`;
+  return `${input} + ${output} tokens · ${cost}`;
+}
+
 /** Request headers for the API, with the key as a Bearer token when one is set. */
 export function authHeaders(apiKey) {
   const key = (apiKey || "").trim();
