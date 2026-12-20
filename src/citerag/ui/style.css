@@ -213,10 +213,18 @@ main {
   font-size: 0.85rem;
 }
 
-.question-options {
-  margin: -0.4rem 0 0.5rem;
+.question-options,
+.answer-usage {
   color: var(--muted);
   font-size: 0.8rem;
+}
+
+.question-options {
+  margin: -0.4rem 0 0.5rem;
+}
+
+.answer-usage {
+  margin: 0.75rem 0 0;
 }
 
 textarea {

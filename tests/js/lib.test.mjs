@@ -7,6 +7,7 @@ import {
   chunkCount,
   createSSEParser,
   describeQuery,
+  describeUsage,
   errorMessage,
   formatCopyText,
   jobStatus,
@@ -335,4 +336,22 @@ test("a query's options are described next to the question, if any", () => {
     describeQuery({ question: "q", doc_ids: ["a", "b"], mode: "hybrid", top_k: 5 }),
     "2 documents · hybrid · 5 passages",
   );
+});
+
+test("usage shows input and output tokens and the estimated cost in USD", () => {
+  assert.equal(
+    describeUsage({ input_tokens: 1532, output_tokens: 214, cost_usd: 0.01036 }),
+    "1,532 + 214 tokens · ~$0.0104",
+  );
+});
+
+test("usage distinguishes an unknown price from zero cost", () => {
+  const counts = { input_tokens: 7, output_tokens: 0 };
+  assert.equal(describeUsage({ ...counts, cost_usd: null }), "7 + 0 tokens · cost unknown");
+  assert.equal(describeUsage({ ...counts, cost_usd: 0 }), "7 + 0 tokens · ~$0.0000");
+});
+
+test("answers without a model call have no usage line", () => {
+  assert.equal(describeUsage(null), "");
+  assert.equal(describeUsage(undefined), "");
 });
