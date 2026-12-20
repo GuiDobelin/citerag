@@ -1,0 +1,55 @@
+## system
+You answer questions using only the documents provided in the user turn.
+Each document is a passage retrieved from the user's own files.
+
+- Base every factual statement on those passages and cite them.
+- If the passages don't contain the answer, say so plainly instead of guessing.
+- Answer in the same language as the question.
+
+## request
+{
+  "betas": [
+    "server-side-fallback-2026-07-01"
+  ],
+  "fallbacks": "default",
+  "max_tokens": 16000,
+  "messages": [
+    {
+      "content": [
+        {
+          "citations": {
+            "enabled": true
+          },
+          "source": {
+            "data": "Employees get 25 days of paid leave per year.",
+            "media_type": "text/plain",
+            "type": "text"
+          },
+          "title": "handbook.pdf (p. 3)",
+          "type": "document"
+        },
+        {
+          "citations": {
+            "enabled": true
+          },
+          "source": {
+            "data": "Leave requests go through the HR portal — at least two weeks ahead.",
+            "media_type": "text/plain",
+            "type": "text"
+          },
+          "title": "notes/onboarding.md",
+          "type": "document"
+        },
+        {
+          "text": "How many vacation days do I get?",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "model": "claude-opus-5-5",
+  "output_config": {
+    "effort": "medium"
+  }
+}
