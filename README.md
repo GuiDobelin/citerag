@@ -377,6 +377,42 @@ client is trusted.
 
 [ssrf]: https://owasp.org/www-community/attacks/Server_Side_Request_Forgery
 
+### Python client
+
+`citerag.client.Client` wraps the API for Python applications. It returns the same pydantic
+models as the server (`Answer`, `DocumentInfo`, `Job`) and raises the server's errors as
+exceptions:
+
+```python
+from citerag.client import Client, NotFoundError
+
+with Client("http://localhost:8000", api_key="...") as client:
+    client.upload("handbook.pdf")  # a path, bytes or a binary file
+    client.ingest_url("https://example.com/guide")
+
+    answer = client.query("How many vacation days do I get?", top_k=5, mode="hybrid")
+    print(answer.answer)
+    for n, citation in enumerate(answer.citations, 1):
+        print(f"[{n}] {citation.source}: {citation.quote}")
+
+    job = client.upload("big-report.pdf", wait=False)  # index in the background
+    job = client.wait_for_job(job, timeout=300)  # "succeeded" or "failed" (see job.error)
+
+    try:
+        client.delete_document("unknown")
+    except NotFoundError as exc:
+        print(exc.status_code, exc.detail, exc.request_id)
+```
+
+- `base_url` may include a path prefix (`https://example.com/citerag`) when the server runs
+  behind a proxy; `api_key` is sent as `Authorization: Bearer`.
+- Errors: `AuthenticationError` (401), `NotFoundError` (404), `RateLimitError` (429) and
+  `ServiceUnavailableError` (503) are `APIError`s with `status_code`, `detail`, `request_id`
+  and `retry_after`. 422 validation errors list each field in `detail`. Network failures and
+  timeouts raise `APIConnectionError`; every error subclasses `CiteragError`.
+- Pass `http_client=httpx.Client(...)` to configure proxies, TLS or retries yourself; the
+  client then leaves closing it to you.
+
 ## Configuration
 
 All settings are environment variables (or entries in `.env`).
