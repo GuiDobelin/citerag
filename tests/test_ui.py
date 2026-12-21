@@ -168,14 +168,18 @@ def test_ui_is_not_in_the_openapi_schema(ui_client):
     assert "/" not in paths and not any(p.startswith("/ui") for p in paths)
 
 
-def test_ui_files_are_in_the_wheel(tmp_path):
+def test_ui_and_typing_files_are_in_the_wheel(tmp_path):
     from hatchling.builders.wheel import WheelBuilder
 
     root = Path(__file__).parents[1]
     [wheel] = WheelBuilder(str(root)).build(directory=str(tmp_path), versions=["standard"])
-    names = set(zipfile.ZipFile(wheel).namelist())
-    for path in UI_DIR.iterdir():
-        assert f"citerag/ui/{path.name}" in names
+    with zipfile.ZipFile(wheel) as archive:
+        names = set(archive.namelist())
+        for path in UI_DIR.iterdir():
+            assert f"citerag/ui/{path.name}" in names
+        assert "citerag/py.typed" in names
+        metadata_path = next(name for name in names if name.endswith(".dist-info/METADATA"))
+        assert "Classifier: Typing :: Typed" in archive.read(metadata_path).decode().splitlines()
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
