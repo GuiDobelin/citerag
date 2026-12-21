@@ -351,6 +351,38 @@ test("usage distinguishes an unknown price from zero cost", () => {
   assert.equal(describeUsage({ ...counts, cost_usd: 0 }), "7 + 0 tokens · ~$0.0000");
 });
 
+test("usage omits a partial or malformed object without throwing", () => {
+  const counts = { input_tokens: 7, output_tokens: 0 };
+  for (const usage of [
+    {},
+    { input_tokens: 7 },
+    { ...counts, input_tokens: null },
+    { ...counts, input_tokens: "7" },
+    { ...counts, output_tokens: NaN },
+    { ...counts, output_tokens: Infinity },
+    { ...counts, output_tokens: -1 },
+    { ...counts, output_tokens: 0.5 },
+    { ...counts, cost_usd: "0.0100" },
+    { ...counts, cost_usd: true },
+    { ...counts, cost_usd: {} },
+    { ...counts, cost_usd: NaN },
+    { ...counts, cost_usd: Infinity },
+    { ...counts, cost_usd: -0.01 },
+    "unknown",
+  ]) {
+    assert.equal(describeUsage(usage), "");
+  }
+  assert.equal(describeUsage(counts), "7 + 0 tokens · cost unknown");
+});
+
+test("usage shows a less-than label for tiny positive costs", () => {
+  const counts = { input_tokens: 7, output_tokens: 0 };
+  for (const cost_usd of [Number.MIN_VALUE, 0.000001, 0.00005, 0.00009999]) {
+    assert.equal(describeUsage({ ...counts, cost_usd }), "7 + 0 tokens · <$0.0001");
+  }
+  assert.equal(describeUsage({ ...counts, cost_usd: 0.0001 }), "7 + 0 tokens · ~$0.0001");
+});
+
 test("answers without a model call have no usage line", () => {
   assert.equal(describeUsage(null), "");
   assert.equal(describeUsage(undefined), "");

@@ -235,12 +235,20 @@ export function describeQuery(body) {
   return parts.join(" · ");
 }
 
-/** Input and output tokens plus the server's estimate, or nothing for extractive answers. */
+/** Input and output tokens plus the estimate, or nothing for absent or malformed usage. */
 export function describeUsage(usage) {
-  if (!usage) return "";
-  const input = usage.input_tokens.toLocaleString("en-US");
-  const output = usage.output_tokens.toLocaleString("en-US");
-  const cost = usage.cost_usd == null ? "cost unknown" : `~$${usage.cost_usd.toFixed(4)}`;
+  if (!usage || typeof usage !== "object") return "";
+  const { input_tokens: inputTokens, output_tokens: outputTokens, cost_usd: costUsd } = usage;
+  if (!Number.isInteger(inputTokens) || inputTokens < 0 ||
+      !Number.isInteger(outputTokens) || outputTokens < 0) return "";
+  if (costUsd != null && (!Number.isFinite(costUsd) || costUsd < 0)) return "";
+
+  const input = inputTokens.toLocaleString("en-US");
+  const output = outputTokens.toLocaleString("en-US");
+  let cost = "cost unknown";
+  if (costUsd != null) {
+    cost = costUsd > 0 && costUsd < 0.0001 ? "<$0.0001" : `~$${costUsd.toFixed(4)}`;
+  }
   return `${input} + ${output} tokens · ${cost}`;
 }
 
