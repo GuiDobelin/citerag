@@ -43,7 +43,8 @@ def in_process(app: FastAPI) -> httpx.Client:
     Starlette's `TestClient` may be built on `httpx2` rather than `httpx`, so it can't be
     handed to `Client` directly: each request is replayed through it instead.
     """
-    test_client = TestClient(app)
+    # Not following redirects, so the client sees them as a real server would send them.
+    test_client = TestClient(app, follow_redirects=False)
 
     def handler(request: httpx.Request) -> httpx.Response:
         headers = [(k, v) for k, v in request.headers.multi_items() if k.lower() != "host"]
@@ -370,3 +371,56 @@ def test_close_only_closes_its_own_http_client():
         pass
     assert not shared.is_closed
     shared.close()
+
+
+def test_redirects_are_errors_not_successes():
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.method)
+        return httpx.Response(301, headers={"Location": "https://citerag.test/documents/x"})
+
+    with pytest.raises(APIError) as info:
+        mock_client(handler).delete_document("x")
+
+    assert info.value.status_code == 301
+    assert "https://citerag.test/documents/x" in info.value.detail
+    assert calls == ["DELETE"]
+
+
+def test_non_json_health_is_an_api_error():
+    client = mock_client(lambda request: httpx.Response(200, html="<html>hello</html>"))
+
+    with pytest.raises(APIError, match="Is base_url a citerag server"):
+        client.health()
+
+
+def test_timeout_belongs_to_the_http_client_when_one_is_given():
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.extensions["timeout"])
+        return httpx.Response(200, json={"status": "ok"})
+
+    http = httpx.Client(transport=httpx.MockTransport(handler), timeout=300)
+    Client("http://citerag.test", http_client=http).health()
+    assert seen[0]["read"] == 300
+
+    with pytest.raises(ValueError, match="timeout"):
+        Client(http_client=http, timeout=5)
+    assert Client(timeout=5)._http.timeout.read == 5
+    assert Client()._http.timeout.read == 60
+
+
+def test_file_objects_are_streamed_not_read_up_front(api, tmp_path):
+    class Tracking(io.BytesIO):
+        read_sizes: list = []
+
+        def read(self, size=-1):
+            self.read_sizes.append(size)
+            return super().read(size)
+
+    handle = Tracking(LISBON.encode())
+
+    assert api.upload(handle, filename="lisbon.txt").source == "lisbon.txt"
+    assert -1 not in handle.read_sizes

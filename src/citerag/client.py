@@ -26,6 +26,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from citerag import __version__
 from citerag.jobs import Job, JobStatus
+from citerag.logs import REQUEST_ID_HEADER
 from citerag.models import Answer, DocumentInfo, RetrievalMode
 
 __all__ = [
@@ -41,12 +42,17 @@ __all__ = [
 ]
 
 DEFAULT_TIMEOUT = 60.0
-REQUEST_ID_HEADER = "X-Request-ID"
 # Long enough for a useful message from a proxy's HTML error page, short enough for a log.
 MAX_TEXT_DETAIL = 500
 
+_health = TypeAdapter(dict[str, Any])
+_answer = TypeAdapter(Answer)
+_document = TypeAdapter(DocumentInfo)
 _documents = TypeAdapter(list[DocumentInfo])
+_job = TypeAdapter(Job)
 _jobs = TypeAdapter(list[Job])
+# Tells an explicit `timeout` apart from the default, which a caller's `http_client` overrides.
+_DEFAULT_TIMEOUT: Any = object()
 
 
 class CiteragError(Exception):
@@ -116,9 +122,9 @@ class Client:
     """A synchronous client for the citerag REST API.
 
     `base_url` is where the server is reachable, including any path prefix it is mounted
-    under behind a proxy. `api_key` is sent as a Bearer token. Pass `http_client` to bring
-    your own configured `httpx.Client` (proxies, retries, a test transport); the client then
-    leaves closing it to you.
+    under behind a proxy. `api_key` is sent as a Bearer token. `timeout` is in seconds
+    (default 60). Pass `http_client` to bring your own configured `httpx.Client` (proxies,
+    retries, timeouts, a test transport); the client then leaves closing it to you.
     """
 
     def __init__(
@@ -126,7 +132,7 @@ class Client:
         base_url: str = "http://localhost:8000",
         api_key: str | None = None,
         *,
-        timeout: float | httpx.Timeout | None = DEFAULT_TIMEOUT,
+        timeout: float | httpx.Timeout | None = _DEFAULT_TIMEOUT,
         headers: Mapping[str, str] | None = None,
         http_client: httpx.Client | None = None,
     ) -> None:
@@ -141,7 +147,10 @@ class Client:
             if not api_key.strip():
                 raise ValueError("api_key is empty; pass None to send no key.")
             self._headers["Authorization"] = f"Bearer {api_key.strip()}"
-        self._timeout = timeout
+        if http_client is not None and timeout is not _DEFAULT_TIMEOUT:
+            raise ValueError("Set the timeout on http_client instead of passing both.")
+        if timeout is _DEFAULT_TIMEOUT:
+            timeout = DEFAULT_TIMEOUT
         self._owns_http = http_client is None
         self._http = http_client if http_client is not None else httpx.Client(timeout=timeout)
 
@@ -167,7 +176,7 @@ class Client:
 
     def health(self) -> dict[str, Any]:
         """The server's `/health` response: `{"status": "ok", "version": ...}`."""
-        return self._request("GET", "health").json()
+        return _parse(_health, self._request("GET", "health"))
 
     def query(
         self,
@@ -179,7 +188,7 @@ class Client:
     ) -> Answer:
         """Ask a question; `doc_ids` restricts the search to those documents."""
         body = _without_none(question=question, top_k=top_k, doc_ids=doc_ids, mode=mode)
-        return _parse(Answer, self._request("POST", "query", json=body))
+        return _parse(_answer, self._request("POST", "query", json=body))
 
     def documents(self) -> list[DocumentInfo]:
         """The indexed documents."""
@@ -201,7 +210,7 @@ class Client:
         if isinstance(file, str | os.PathLike):
             path = Path(file)
             with path.open("rb") as handle:
-                return self._upload(handle.read(), filename or path.name, wait)
+                return self._upload(handle, filename or path.name, wait)
         if isinstance(file, bytes | bytearray | memoryview):
             if not filename:
                 raise ValueError("filename is required when uploading bytes.")
@@ -209,7 +218,7 @@ class Client:
         name = filename or os.path.basename(getattr(file, "name", "") or "")
         if not name:
             raise ValueError("filename is required for a file object without a name.")
-        return self._upload(file.read(), name, wait)
+        return self._upload(file, name, wait)
 
     def ingest_url(self, url: str, *, wait: bool = True) -> DocumentInfo | Job:
         """Have the server download and index a web page or document. With `wait=False`,
@@ -224,7 +233,7 @@ class Client:
 
     def job(self, job_id: str) -> Job:
         """One ingestion job. Raises `NotFoundError` once it has expired on the server."""
-        return _parse(Job, self._request("GET", f"jobs/{_segment(job_id)}"))
+        return _parse(_job, self._request("GET", f"jobs/{_segment(job_id)}"))
 
     def wait_for_job(self, job: str | Job, *, timeout: float = 300.0, interval: float = 0.5) -> Job:
         """Poll a job until it has `succeeded` or `failed`, and return it.
@@ -245,7 +254,8 @@ class Client:
                 raise JobTimeoutError(current, timeout)
             time.sleep(min(interval, remaining))
 
-    def _upload(self, data: bytes, filename: str, wait: bool) -> DocumentInfo | Job:
+    def _upload(self, data: bytes | IO[bytes], filename: str, wait: bool) -> DocumentInfo | Job:
+        # File objects are streamed in the multipart body rather than read into memory.
         content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
         response = self._request(
             "POST",
@@ -258,14 +268,14 @@ class Client:
     def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
         url = self.base_url.join(path)
         try:
-            response = self._http.request(
-                method, url, headers=self._headers, timeout=self._timeout, **kwargs
-            )
+            response = self._http.request(method, url, headers=self._headers, **kwargs)
         except httpx.TimeoutException as exc:
             raise APIConnectionError(f"{method} {url} timed out.") from exc
         except httpx.TransportError as exc:
             raise APIConnectionError(f"Could not reach {url}: {exc}") from exc
-        if response.is_error:
+        # Redirects are not followed (httpx's default), so a 3xx is an error too: treating it
+        # as success would, for example, report a DELETE that never reached the server.
+        if not response.is_success:
             raise _api_error(response)
         return response
 
@@ -283,12 +293,11 @@ def _segment(value: str) -> str:
 
 def _document_or_job(response: httpx.Response) -> DocumentInfo | Job:
     # 202 means the server queued the work; 201 means it is already indexed.
-    return _parse(Job if response.status_code == 202 else DocumentInfo, response)
+    return _parse(_job if response.status_code == 202 else _document, response)
 
 
-def _parse(model: Any, response: httpx.Response) -> Any:
-    """Validate a successful response body as `model` (a pydantic model or `TypeAdapter`)."""
-    adapter = model if isinstance(model, TypeAdapter) else TypeAdapter(model)
+def _parse(adapter: TypeAdapter[Any], response: httpx.Response) -> Any:
+    """Validate a successful response body with `adapter`."""
     try:
         return adapter.validate_json(response.content)
     except ValidationError as exc:
@@ -313,6 +322,9 @@ def _api_error(response: httpx.Response) -> APIError:
 
 def _detail(response: httpx.Response) -> str:
     """The server's error message: FastAPI's `detail`, validation errors joined, or text."""
+    if response.is_redirect:
+        location = response.headers.get("Location", "?")
+        return f"Redirected to {location}; use the final URL as base_url."
     try:
         detail = response.json().get("detail")
     except (ValueError, AttributeError):
