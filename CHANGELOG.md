@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Python client: `citerag.client.Client` covers health, upload (path, bytes or file object),
+  URL ingestion, documents, queries and background jobs (`wait_for_job`), returns the
+  server's pydantic models and raises typed errors (`AuthenticationError`, `NotFoundError`,
+  `RateLimitError`, `ServiceUnavailableError`, `APIConnectionError`) carrying the server's
+  `detail`, request id and `Retry-After`. Base URLs with a path prefix are supported (#101).
+- The web UI shows token usage and the estimated cost under each completed answer (#93,
+  thanks @xbxfk-twh).
+
 ## [0.9.0] - 2026-12-18
 
 ### Added
