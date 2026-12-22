@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Package metadata, source distribution checks and installed-wheel smoke tests in CI, plus
+  maintainer release instructions (#103).
 - Python client: `citerag.client.Client` covers health, upload (path, bytes or file object),
   URL ingestion, documents, queries and background jobs (`wait_for_job`), returns the
   server's pydantic models and raises typed errors (`AuthenticationError`, `NotFoundError`,

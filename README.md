@@ -47,8 +47,8 @@ cp .env.example .env          # add your ANTHROPIC_API_KEY
 docker compose up --build
 ```
 
-Open http://localhost:8000 for the [web UI](#web-ui). The API is at http://localhost:8000,
-with interactive docs at http://localhost:8000/docs.
+Open http://localhost:8000 for the [web UI](https://github.com/GuiDobelin/citerag/blob/main/README.md#web-ui).
+The API is at http://localhost:8000, with interactive docs at http://localhost:8000/docs.
 Supported uploads are PDF, DOCX, Markdown, plain text and HTML. For Word files, the body text,
 tables and text boxes are indexed; headers, footers, footnotes and comments are not (yet).
 
@@ -94,8 +94,8 @@ third-party scripts, and a strict Content-Security-Policy.
 - **Chat:** answers stream in as they are written; each `[n]` marker links to the exact
   passage it cites. Stop cancels an answer, and Copy copies it with its sources.
 - **Documents:** add files (picker, or drop them anywhere on the page) and web pages. They are
-  ingested as [background jobs](#background-ingestion) and each shows its progress or the
-  API's error. Documents can be deleted from the list.
+  ingested as [background jobs](https://github.com/GuiDobelin/citerag/blob/main/README.md#background-ingestion)
+  and each shows its progress or the API's error. Documents can be deleted from the list.
 - **Ask about selected documents:** tick documents in the list to restrict the next questions
   to them (`doc_ids`); with none ticked, everything is searched. The row above the question box
   picks the retrieval mode (`hybrid`, `vector`, `keyword`, or the server's
@@ -126,8 +126,8 @@ offline extractive generator, so the answer quotes the passages verbatim.)
 ### Authentication
 
 Set `CITERAG_API_KEYS` to require an API key on every endpoint except `/health`, `/metrics`
-(see [Metrics](#metrics)) and the OpenAPI docs. Each entry is `tenant:key`, separated by commas or newlines, and a tenant may
-have several keys for rotation. To keep the secret itself out of the configuration, give the
+(see [Metrics](https://github.com/GuiDobelin/citerag/blob/main/README.md#metrics)) and the OpenAPI docs.
+Each entry is `tenant:key`, separated by commas or newlines, and a tenant may have several keys for rotation. To keep the secret itself out of the configuration, give the
 key's SHA-256 instead, as `tenant:sha256:<hex>`. `citerag keygen [TENANT]` (tenant defaults to
 `--tenant`/`CITERAG_TENANT`, else `default`) makes a strong random key and prints it with that hashed entry:
 
@@ -464,7 +464,7 @@ All settings are environment variables (or entries in `.env`).
 | `CITERAG_GENERATOR`        | `claude`                 | `claude` or `extractive` (offline, no LLM).      |
 | `CITERAG_CLAUDE_MODEL`     | `claude-opus-5-5`        | Any Claude model ID.                             |
 | `CITERAG_CLAUDE_EFFORT`    | `medium`                 | `low` … `max`. Lower is faster and cheaper.      |
-| `CITERAG_MODEL_PRICES`     |                          | JSON of model ID → prices in USD per million tokens, merged over the built-in table. See [API](#api). |
+| `CITERAG_MODEL_PRICES`     |                          | JSON of model ID → prices in USD per million tokens, merged over the built-in table. See [API](https://github.com/GuiDobelin/citerag/blob/main/README.md#api). |
 | `CITERAG_EMBEDDER`         | `fastembed`              | `fastembed` (local) or `hash` (tests only).      |
 | `CITERAG_EMBEDDING_MODEL`  | `BAAI/bge-small-en-v1.5` | Any [fastembed model][models]. For non-English documents, pick a multilingual one. |
 | `CITERAG_STORE`            | `memory`                 | `memory` (file-backed) or `qdrant`.              |
@@ -480,7 +480,7 @@ All settings are environment variables (or entries in `.env`).
 | `CITERAG_RERANK_MODEL`     | `Xenova/ms-marco-MiniLM-L-6-v2` | Any [fastembed reranker][rerankers]. Use `jinaai/jina-reranker-v2-base-multilingual` for non-English documents. |
 | `CITERAG_RERANK_CANDIDATES` | `20`                    | Chunks the reranker rescores (at least `top_k`). |
 | `CITERAG_MAX_UPLOAD_MB`    | `25`                     | Size limit for uploads and downloaded URLs.      |
-| `CITERAG_API_KEYS`         |                          | `tenant:key` entries; empty means no authentication. See [Authentication](#authentication). |
+| `CITERAG_API_KEYS`         |                          | `tenant:key` entries; empty means no authentication. See [Authentication](https://github.com/GuiDobelin/citerag/blob/main/README.md#authentication). |
 | `CITERAG_UI`               | `true`                   | Serve the web UI at `/ui` (and redirect `/` to it). Its API calls still need a key. |
 | `CITERAG_TENANT`           | `default`                | Tenant the CLI works on, like `--tenant`. Read from the environment only, not `.env`. |
 | `CITERAG_ALLOW_PRIVATE_URLS` | `false`                | Allow URLs on private or internal addresses.     |
@@ -490,9 +490,9 @@ All settings are environment variables (or entries in `.env`).
 | `CITERAG_MAX_JOBS`         | `1000`                   | Jobs retained in memory; the oldest finished ones are dropped first. |
 | `CITERAG_MAX_PENDING_JOBS` | `20`                     | Queued plus running jobs before new ones get `503`. Each holds its upload in memory. |
 | `CITERAG_MAX_PENDING_JOBS_PER_TENANT` | unset          | Queued plus running jobs of one tenant before its new ones get `429`. Unset means no per-tenant cap. |
-| `CITERAG_LOG_LEVEL`        | `INFO`                   | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`, for citerag and uvicorn. See [Observability](#observability). |
+| `CITERAG_LOG_LEVEL`        | `INFO`                   | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`, for citerag and uvicorn. See [Observability](https://github.com/GuiDobelin/citerag/blob/main/README.md#observability). |
 | `CITERAG_LOG_FORMAT`       | `text`                   | `text`, `json` (one JSON object per line) or `none` (keep your own logging configuration). |
-| `CITERAG_METRICS`          | `false`                  | Serve Prometheus metrics at `GET /metrics`. See [Metrics](#metrics). |
+| `CITERAG_METRICS`          | `false`                  | Serve Prometheus metrics at `GET /metrics`. See [Metrics](https://github.com/GuiDobelin/citerag/blob/main/README.md#metrics). |
 | `CITERAG_METRICS_TOKEN`    | *(empty)*                | If set, `/metrics` requires `Authorization: Bearer <token>`. API keys don't grant access. |
 | `CITERAG_METRICS_TENANT_LABEL` | `false`              | Add a `tenant` label to the question, token and cost metrics. |
 
@@ -724,7 +724,7 @@ line, with its line number in the message.
 - [x] Minimal web UI (upload, chat with citations, ask about selected documents)
 - [x] Observability: structured logs, Prometheus metrics, token usage and cost per question
 
-Ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Ideas and pull requests are welcome. See [CONTRIBUTING.md](https://github.com/GuiDobelin/citerag/blob/main/CONTRIBUTING.md).
 
 ## Ecosystem
 
@@ -768,4 +768,4 @@ Tests use a fake LLM client and a hashing embedder, so they run offline and free
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/GuiDobelin/citerag/blob/main/LICENSE)

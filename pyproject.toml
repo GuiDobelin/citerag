@@ -10,12 +10,16 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
 authors = [{ name = "GuiDobelin" }]
-keywords = ["rag", "llm", "claude", "fastapi", "retrieval", "citations"]
+keywords = ["rag", "llm", "claude", "fastapi", "retrieval", "citations", "document-search", "embeddings"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Framework :: FastAPI",
     "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Typing :: Typed",
 ]
@@ -45,6 +49,8 @@ citerag = "citerag.cli:app"
 [project.urls]
 Homepage = "https://github.com/GuiDobelin/citerag"
 Issues = "https://github.com/GuiDobelin/citerag/issues"
+Documentation = "https://github.com/GuiDobelin/citerag#readme"
+Changelog = "https://github.com/GuiDobelin/citerag/blob/main/CHANGELOG.md"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/citerag"]
