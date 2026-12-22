@@ -180,7 +180,7 @@ def test_malformed_events_are_api_errors(frame):
         list(scripted(Body(frame.encode())).query_stream("q"))
 
 
-@pytest.mark.parametrize("data", ['{"detail": ""}', "[]", '"oops"'])
+@pytest.mark.parametrize("data", ['{"detail": ""}', "[]", '"oops"', "upstream timeout", ""])
 def test_error_events_without_a_detail_get_a_generic_one(data):
     with pytest.raises(StreamError, match="could not be completed"):
         list(scripted(Body(f"event: error\ndata: {data}\n\n".encode())).query_stream("q"))
@@ -197,3 +197,11 @@ def test_event_stream_content_type_parameters_are_accepted():
     body = Body(DONE.encode())
     stream = scripted(body, content_type="text/event-stream; charset=utf-8").query_stream("q")
     assert isinstance(next(stream), Done)
+
+
+def test_a_line_that_never_ends_is_an_api_error(monkeypatch):
+    monkeypatch.setattr("citerag.sse.MAX_LINE_LENGTH", 1000)
+    body = Body(*[b"x" * 100] * 20)
+    with pytest.raises(APIError, match="over 1000 characters"):
+        list(scripted(body).query_stream("q"))
+    assert body.closed

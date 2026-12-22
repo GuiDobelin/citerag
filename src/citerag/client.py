@@ -46,7 +46,7 @@ from citerag.models import (
     StreamEvent,
     TextDelta,
 )
-from citerag.sse import ServerSentEvent, SSEDecoder
+from citerag.sse import ServerSentEvent, SSEDecoder, SSELineTooLongError
 
 __all__ = [
     "APIConnectionError",
@@ -316,8 +316,9 @@ class Client(_BaseClient):
         request = self._http.build_request(method, url, headers=self._headers, **kwargs)
         with _transport_errors(request):
             response = self._http.send(request, stream=stream)
-            if stream and not _is_event_stream(response):
-                # An error body: read it for the detail, and free the connection.
+            if stream and not (response.is_success and _is_event_stream(response)):
+                # Not a stream to hand out: read the body for the error detail and free the
+                # connection.
                 try:
                     response.read()
                 finally:
@@ -452,7 +453,7 @@ class AsyncClient(_BaseClient):
         request = self._http.build_request(method, url, headers=self._headers, **kwargs)
         with _transport_errors(request):
             response = await self._http.send(request, stream=stream)
-            if stream and not _is_event_stream(response):
+            if stream and not (response.is_success and _is_event_stream(response)):
                 try:
                     await response.aread()
                 finally:
@@ -467,6 +468,9 @@ class AnswerStream:
     Iterating yields `TextDelta`, `CitationEvent` and finally `Done`; `answer` holds the
     complete `Answer` once `Done` has arrived. Raises `StreamError` if the server reports a
     failure mid-stream and `APIConnectionError` if the connection ends before `Done`.
+
+    Read it to `Done` or close it (a `with` block does): until then it holds an HTTP
+    connection, and a stream that is dropped unread keeps it out of the pool.
     """
 
     def __init__(self, response: httpx.Response) -> None:
@@ -501,7 +505,7 @@ class AnswerStream:
         try:
             with _transport_errors(self.response.request):
                 for chunk in self.response.iter_text():
-                    for sse in decoder.feed(chunk):
+                    for sse in _feed(decoder, chunk, self.response):
                         event = _stream_event(sse, self.response)
                         if isinstance(event, Done):
                             self.answer = event.answer
@@ -552,7 +556,7 @@ class AsyncAnswerStream:
         try:
             with _transport_errors(self.response.request):
                 async for chunk in self.response.aiter_text():
-                    for sse in decoder.feed(chunk):
+                    for sse in _feed(decoder, chunk, self.response):
                         event = _stream_event(sse, self.response)
                         if isinstance(event, Done):
                             self.answer = event.answer
@@ -588,12 +592,32 @@ def _check(response: httpx.Response, stream: bool) -> None:
 
 def _is_event_stream(response: httpx.Response) -> bool:
     content_type = response.headers.get("Content-Type", "")
-    return response.is_success and content_type.partition(";")[0].strip() == "text/event-stream"
+    return content_type.partition(";")[0].strip() == "text/event-stream"
+
+
+def _feed(decoder: SSEDecoder, chunk: str, response: httpx.Response) -> list[ServerSentEvent]:
+    try:
+        return decoder.feed(chunk)
+    except SSELineTooLongError as exc:
+        raise _unexpected(response, str(exc).rstrip(".")) from exc
 
 
 def _stream_event(sse: ServerSentEvent, response: httpx.Response) -> StreamEvent | None:
     """The model for one SSE event; None for event types this client does not know."""
-    if sse.event not in ("delta", "citation", "done", "error"):
+    if sse.event == "error":
+        # Always a StreamError, even with a body this client can't read (from a proxy, say),
+        # so that `except StreamError` catches every mid-stream failure.
+        try:
+            data = json.loads(sse.data)
+        except ValueError:
+            data = None
+        detail = data.get("detail") if isinstance(data, dict) else None
+        raise StreamError(
+            response.status_code,
+            detail if isinstance(detail, str) and detail else "The answer could not be completed.",
+            request_id=response.headers.get(REQUEST_ID_HEADER),
+        )
+    if sse.event not in ("delta", "citation", "done"):
         return None
     try:
         data = json.loads(sse.data)
@@ -601,16 +625,9 @@ def _stream_event(sse: ServerSentEvent, response: httpx.Response) -> StreamEvent
             return _text_delta.validate_python(data)
         if sse.event == "citation":
             return _citation_event.validate_python(data)
-        if sse.event == "done":
-            return Done(answer=_answer.validate_python(data))
+        return Done(answer=_answer.validate_python(data))
     except (ValueError, ValidationError) as exc:
         raise _unexpected(response, f"invalid {sse.event!r} event") from exc
-    detail = data.get("detail") if isinstance(data, dict) else None
-    raise StreamError(
-        response.status_code,
-        detail if isinstance(detail, str) and detail else "The answer could not be completed.",
-        request_id=response.headers.get(REQUEST_ID_HEADER),
-    )
 
 
 def _ended_early(response: httpx.Response) -> APIConnectionError:

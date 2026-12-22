@@ -2,7 +2,7 @@
 
 import pytest
 
-from citerag.sse import ServerSentEvent, SSEDecoder
+from citerag.sse import ServerSentEvent, SSEDecoder, SSELineTooLongError
 
 
 def feed_all(*chunks: str) -> list[ServerSentEvent]:
@@ -72,3 +72,22 @@ def test_an_unfinished_event_at_the_end_is_dropped():
 def test_a_leading_bom_is_ignored_only_at_the_start():
     assert feed_all("\ufeffdata: x\n\n") == [ServerSentEvent("message", "x")]
     assert feed_all("data: \ufeffx\n\n") == [ServerSentEvent("message", "\ufeffx")]
+
+
+def test_a_line_over_the_limit_is_an_error_even_in_small_chunks():
+    decoder = SSEDecoder(max_line_length=10)
+    assert decoder.feed("data: 1234") == []
+    with pytest.raises(SSELineTooLongError):
+        decoder.feed("5")
+    with pytest.raises(SSELineTooLongError):
+        SSEDecoder(max_line_length=10).feed("data: 12345\n\n")
+    assert SSEDecoder(max_line_length=10).feed("data: 1234\n\n") == [
+        ServerSentEvent("message", "1234")
+    ]
+
+
+def test_a_long_line_in_tiny_chunks_is_reassembled():
+    decoder = SSEDecoder()
+    payload = "x" * 200_000
+    events = [e for chunk in ("data: ", *payload, "\n\n") for e in decoder.feed(chunk)]
+    assert events == [ServerSentEvent("message", payload)]
