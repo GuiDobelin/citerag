@@ -14,8 +14,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   server's pydantic models and raises typed errors (`AuthenticationError`, `NotFoundError`,
   `RateLimitError`, `ServiceUnavailableError`, `APIConnectionError`) carrying the server's
   `detail`, request id and `Retry-After`. Base URLs with a path prefix are supported (#101).
+- Streaming in the Python client: `Client.query_stream` yields `TextDelta`, `CitationEvent`
+  and `Done`, raises `StreamError` for a mid-stream `error` event and closes the request when
+  the stream is closed early. `AsyncClient` offers every method for asyncio and trio
+  (`async with`, `async for`). Both share a small SSE parser (`citerag.sse`) that handles
+  multi-line data, comments, CR/LF/CRLF and events split across chunks (#102).
 - The web UI shows token usage and the estimated cost under each completed answer (#93,
   thanks @xbxfk-twh).
+- The package ships a `py.typed` marker, so type checkers use citerag's annotations (#104,
+  thanks @AnkitPorwal04).
+
+### Fixed
+
+- The web UI's usage line no longer breaks a completed answer when the usage is partial or
+  malformed, and costs below $0.0001 show as `<$0.0001` instead of `~$0.0000` (#105, thanks
+  @AnkitPorwal04).
 
 ## [0.9.0] - 2026-12-18
 
