@@ -751,6 +751,9 @@ Small, standalone tools built alongside citerag:
 - [prompt-snapshot](https://github.com/GuiDobelin/prompt-snapshot): snapshot tests for LLM
   prompts: a pytest fixture that stores the exact prompt your code builds, fails with a readable
   diff and token delta when it changes, and a CLI with a prompt-size budget for CI.
+- [embed-cache](https://github.com/GuiDobelin/embed-cache): a SQLite disk cache for embeddings
+  that wraps any embedding function, so re-ingesting a corpus or rerunning a retrieval eval only
+  embeds text it hasn't seen, with a per-model dimension check and a `stats`/`clear` CLI.
 
 ## Development
 
