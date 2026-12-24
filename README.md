@@ -79,7 +79,10 @@ citerag serve                  # start the API on :8000
 ```
 
 No API key? Run `CITERAG_GENERATOR=extractive citerag ask "..."` to get the best-matching
-passages back verbatim, with no LLM involved.
+passages back verbatim, with no LLM involved. Add `--usage` to `citerag ask` to show
+the model's input/output token counts and estimated USD cost after the answer (also with
+`--no-stream`). When the price is unknown the line says `cost unknown`; no usage line
+is printed if no model was called.
 
 ## Web UI
 

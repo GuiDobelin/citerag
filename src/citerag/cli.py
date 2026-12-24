@@ -11,7 +11,7 @@ from citerag.config import Settings
 from citerag.evaluation import DatasetError, EvalReport, evaluate, load_dataset
 from citerag.llm import GenerationError
 from citerag.logs import configure_logging
-from citerag.models import Answer, Citation, Done, RetrievalMode, TextDelta
+from citerag.models import Answer, Citation, Done, RetrievalMode, TextDelta, Usage
 from citerag.pipeline import RAG, RETRIEVAL_MODES
 
 app = typer.Typer(
@@ -160,6 +160,21 @@ def _print_sources(citations: list[Citation]) -> None:
         typer.echo(f'  [{i}] {where}: "{quote}"')
 
 
+def _print_usage(usage: Usage | None) -> None:
+    if usage is None:
+        return
+    if usage.cost_usd is None:
+        cost = "cost unknown"
+    elif 0 < usage.cost_usd < 0.0001:
+        cost = "<$0.0001"
+    else:
+        cost = f"~${usage.cost_usd:.4f}"
+    typer.secho(
+        f"{usage.input_tokens:,} input + {usage.output_tokens:,} output tokens · {cost}",
+        dim=True,
+    )
+
+
 def _ask_streaming(
     rag: RAG, question: str, top_k: int | None, mode: RetrievalMode | None
 ) -> Answer:
@@ -193,6 +208,7 @@ def ask(
     mode: str | None = typer.Option(
         None, "--mode", help="Retrieval mode: vector, keyword, or hybrid."
     ),
+    usage: bool = typer.Option(False, "--usage", help="Show token usage and estimated cost."),
 ):
     """Ask a question about the indexed documents."""
     _check_mode(mode, RETRIEVAL_MODES)
@@ -206,6 +222,8 @@ def ask(
     except GenerationError as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(1) from exc
+    if usage:
+        _print_usage(answer.usage)
     _print_sources(answer.citations)
 
 

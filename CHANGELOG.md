@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `citerag ask --usage` shows input/output token counts and the estimated cost for streamed
+  and non-streamed answers; no extra output when the flag is absent or no model was called (#92).
+
 - Python client: `citerag.client.Client` covers health, upload (path, bytes or file object),
   URL ingestion, documents, queries and background jobs (`wait_for_job`), returns the
   server's pydantic models and raises typed errors (`AuthenticationError`, `NotFoundError`,
