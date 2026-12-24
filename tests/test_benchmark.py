@@ -35,7 +35,7 @@ class ReverseReranker:
 
 def test_every_label_matches_a_chunk_of_the_corpus(bench, rag):
     cases = load_dataset(bench.QUESTIONS)
-    chunks = rag.store._chunks
+    chunks = rag.store.chunks()
     sources = {d.source for d in rag.documents()}
     for case in cases:
         for passage in case.relevant:
@@ -56,7 +56,8 @@ def test_documents_split_into_several_chunks(rag):
 
 
 def test_readme_table_matches_an_offline_run(bench):
-    match = README_TABLE.search((ROOT / "README.md").read_text(encoding="utf-8"))
+    readme = (ROOT / "README.md").read_text(encoding="utf-8").replace("\r\n", "\n")
+    match = README_TABLE.search(readme)
     assert match, "README is missing the <!-- benchmark:hash --> block"
     assert match.group(1) == bench.report("hash"), (
         "Benchmark results changed: rerun `python scripts/benchmark.py --embedder hash` "
@@ -76,6 +77,9 @@ def test_rerank_adds_a_row_per_mode_and_restores_the_pipeline(bench, rag):
         ("hybrid", True),
     ]
     assert rag.reranker is None
+    # The reverse reranker keeps the worst of the 20 candidates, so the top hits change.
+    for plain, reranked in zip(reports[:3], reports[3:], strict=True):
+        assert [c.retrieved for c in plain.results] != [c.retrieved for c in reranked.results]
     table = bench.markdown_table(reports).splitlines()
     assert table[0] == "| Retrieval | Recall@2 | MRR@2 | nDCG@2 | Hit rate@2 |"
     assert table[-1].startswith("| hybrid + rerank | ")
@@ -105,3 +109,10 @@ def test_cli_rejects_k_below_one(bench, capsys):
         bench.main(["--embedder", "hash", "--k", "0"])
     assert exc.value.code == 2
     assert "--k must be >= 1" in capsys.readouterr().err
+
+
+def test_cli_rejects_a_model_with_the_hash_embedder(bench, capsys):
+    with pytest.raises(SystemExit) as exc:
+        bench.main(["--embedder", "hash", "--model", "intfloat/e5-small"])
+    assert exc.value.code == 2
+    assert "--model only applies to --embedder fastembed" in capsys.readouterr().err
