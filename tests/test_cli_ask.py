@@ -7,7 +7,7 @@ from typer.testing import CliRunner
 
 from citerag.cli import app
 from citerag.llm import GenerationError, events_from_answer
-from citerag.models import Answer, Citation, CitationEvent, Done, TextDelta
+from citerag.models import Answer, Citation, CitationEvent, Done, TextDelta, Usage
 from citerag.pipeline import RAG
 
 runner = CliRunner()
@@ -184,3 +184,46 @@ def test_ask_streaming_forwards_per_query_mode(use_rag):
     assert result.exit_code == 0
     assert calls == ["keyword"]
     assert use_rag.retrieval_mode == "hybrid"
+
+
+@pytest.mark.parametrize("stream", ["--stream", "--no-stream"])
+@pytest.mark.parametrize(
+    ("usage", "line"),
+    [
+        (
+            Usage(input_tokens=1532, output_tokens=214, cost_usd=0.0104),
+            "1,532 input + 214 output tokens · ~$0.0104",
+        ),
+        (
+            Usage(input_tokens=2, output_tokens=0, cost_usd=None),
+            "2 input + 0 output tokens · cost unknown",
+        ),
+        (
+            Usage(input_tokens=1, output_tokens=2, cost_usd=0.00001),
+            "1 input + 2 output tokens · <$0.0001",
+        ),
+        (
+            Usage(input_tokens=0, output_tokens=0, cost_usd=0),
+            "0 input + 0 output tokens · ~$0.0000",
+        ),
+        (None, None),
+    ],
+)
+def test_ask_usage_is_opt_in(use_rag, stream, usage, line):
+    answer = Answer(answer="WS. [1]", citations=[CITATION], model="m", usage=usage)
+    use_rag.generator = ScriptedGenerator(list(events_from_answer(answer)))
+    normal = _ask(stream)
+    selected = _ask(stream, "--usage")
+    assert normal.exit_code == selected.exit_code == 0
+    expected = 'WS. [1]\n\nSources:\n  [1] lisbon.pdf, p. 2: "It hosts WS."\n'
+    assert normal.stdout == expected
+    if line:
+        expected = expected.replace("WS. [1]\n", f"WS. [1]\n{line}\n", 1)
+    assert selected.stdout == expected
+
+
+def test_ask_has_a_documented_usage_flag():
+    ask = typer.main.get_command(app).commands["ask"]
+    option = next(p for p in ask.params if p.name == "usage")
+    assert "--usage" in option.opts and option.default is False
+    assert option.help
