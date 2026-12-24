@@ -1,0 +1,39 @@
+{"id": "refund-window", "question": "How long do I have to get my money back after the first payment?", "relevant": [{"source": "refunds.md", "contains": "within 30 days of their first payment"}]}
+{"id": "refund-delay", "question": "When will a refunded card payment show up on my statement?", "relevant": [{"source": "refunds.md", "contains": "5 to 10 business days"}]}
+{"id": "store-credit", "question": "Can I receive store credit instead of a refund?", "relevant": [{"source": "refunds.md", "contains": "as store credit"}]}
+{"id": "chargeback", "question": "What happens if I dispute a charge with my bank?", "relevant": [{"source": "refunds.md", "contains": "Chargebacks opened with a bank"}]}
+{"id": "plan-ends", "question": "Do I lose my notes when my subscription ends?", "relevant": [{"source": "refunds.md", "contains": "Nothing is deleted when a plan ends"}]}
+{"id": "express-cost", "question": "How much does next-day delivery cost?", "relevant": [{"source": "shipping.md", "contains": "costs 19 euros"}]}
+{"id": "uk-delivery", "question": "How long does shipping to the UK take?", "relevant": [{"source": "shipping.md", "contains": "5 to 8 business days to the United Kingdom"}]}
+{"id": "duties", "question": "Will I have to pay import fees when my Dock arrives in Switzerland?", "relevant": [{"source": "shipping.md", "contains": "delivered duty paid"}]}
+{"id": "broken-dock", "question": "My device arrived broken, what should I do?", "relevant": [{"source": "shipping.md", "contains": "take a photo of the box"}]}
+{"id": "lost-parcel", "question": "When is a package considered lost?", "relevant": [{"source": "shipping.md", "contains": "treated as lost"}]}
+{"id": "no-sms", "question": "Why can't I get my login codes by SMS?", "relevant": [{"source": "security.md", "contains": "Text message codes are not offered"}]}
+{"id": "yubikey", "question": "Can I use a YubiKey to log in?", "relevant": [{"source": "security.md", "contains": "hardware security keys"}]}
+{"id": "sso-providers", "question": "Which identity providers work with single sign-on?", "relevant": [{"source": "security.md", "contains": "Okta, Microsoft Entra ID"}]}
+{"id": "offboarding", "question": "How quickly is a departing employee locked out?", "relevant": [{"source": "security.md", "contains": "within five minutes"}]}
+{"id": "password-hash", "question": "How are passwords hashed?", "relevant": [{"source": "security.md", "contains": "Argon2id"}]}
+{"id": "report-vuln", "question": "Where do I report a security hole?", "relevant": [{"source": "security.md", "contains": "security@tidewell.example"}]}
+{"id": "backup-region", "question": "Are backups of European workspaces stored outside the EU?", "relevant": [{"source": "data-retention.md", "contains": "backed up only inside the European Union"}]}
+{"id": "restore-one", "question": "Can support restore one deleted page from a backup?", "relevant": [{"source": "data-retention.md", "contains": "cannot restore a single note from a backup"}]}
+{"id": "trash", "question": "How long do deleted notes stay recoverable?", "relevant": [{"source": "data-retention.md", "contains": "go to the trash"}]}
+{"id": "closed-workspace", "question": "How long until all copies of a closed workspace are gone?", "relevant": [{"source": "data-retention.md", "contains": "within 65 days"}]}
+{"id": "export", "question": "How do I download a copy of all my data?", "relevant": [{"source": "data-retention.md", "contains": "choose Export"}]}
+{"id": "free-members", "question": "How many people can join a free workspace?", "relevant": [{"source": "pricing.md", "contains": "up to three members"}]}
+{"id": "team-price", "question": "What does the Team plan cost per user?", "relevant": [{"source": "pricing.md", "contains": "8 euros per member"}]}
+{"id": "nonprofit", "question": "Is there a discount for nonprofits?", "relevant": [{"source": "pricing.md", "contains": "Registered charities and schools"}]}
+{"id": "uptime", "question": "What availability guarantee do large customers get?", "relevant": [{"source": "pricing.md", "contains": "99.95 percent"}]}
+{"id": "too-many-requests", "question": "What happens when I send too many API requests?", "relevant": [{"source": "api.md", "contains": "status 429"}]}
+{"id": "next-page", "question": "How do I get the next page of results from the API?", "relevant": [{"source": "api.md", "contains": "next_cursor"}]}
+{"id": "webhook-signature", "question": "How can I verify that a webhook really came from Tidewell?", "relevant": [{"source": "api.md", "contains": "HMAC-SHA256"}]}
+{"id": "offline-conflict", "question": "What happens if two people change the same words while offline?", "relevant": [{"source": "offline.md", "contains": "the later edit wins"}]}
+{"id": "big-files", "question": "Why isn't my big video available without internet?", "relevant": [{"source": "offline.md", "contains": "Files larger than 50 MB"}]}
+{"id": "yellow-cloud", "question": "What does the yellow cloud mean?", "relevant": [{"source": "offline.md", "contains": "yellow cloud icon"}]}
+{"id": "slack-save", "question": "Can I turn a Slack message into a note?", "relevant": [{"source": "integrations.md", "contains": "Save to Tidewell"}]}
+{"id": "outlook", "question": "Can meeting notes be created from my Outlook events?", "relevant": [{"source": "integrations.md", "contains": "create a meeting note for every event"}]}
+{"id": "palette", "question": "What is the keyboard shortcut to search everything?", "relevant": [{"source": "accessibility.md", "contains": "command palette"}]}
+{"id": "voiceover", "question": "Does it work with VoiceOver?", "relevant": [{"source": "accessibility.md", "contains": "VoiceOver on macOS"}]}
+{"id": "dyslexia", "question": "Is there a font for people with dyslexia?", "relevant": [{"source": "accessibility.md", "contains": "dyslexia"}]}
+{"id": "night-outage", "question": "Can I call someone when the service is down at night?", "relevant": [{"source": "support.md", "contains": "on-call engineer by phone"}]}
+{"id": "maintenance", "question": "When does scheduled downtime happen?", "relevant": [{"source": "support.md", "contains": "Sundays between 02:00"}]}
+{"id": "languages", "question": "Do you offer support in German?", "relevant": [{"source": "support.md", "contains": "English, German, French"}]}
