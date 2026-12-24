@@ -122,7 +122,7 @@ def report(
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--embedder", choices=("fastembed", "hash"), default="fastembed")
-    parser.add_argument("--model", default=DEFAULT_MODEL, help="FastEmbed embedding model.")
+    parser.add_argument("--model", help=f"FastEmbed embedding model [default: {DEFAULT_MODEL}].")
     parser.add_argument("--k", type=int, default=K, help="Number of top hits to score.")
     parser.add_argument(
         "--rerank",
@@ -135,7 +135,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.k < 1:
         parser.error("--k must be >= 1.")
-    print(report(args.embedder, args.model, args.k, args.rerank, args.misses))
+    if args.model and args.embedder == "hash":
+        parser.error("--model only applies to --embedder fastembed.")
+    model = args.model or DEFAULT_MODEL
+    print(report(args.embedder, model, args.k, args.rerank, args.misses))
     return 0
 
 
