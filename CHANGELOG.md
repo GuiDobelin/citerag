@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   multi-line data, comments, CR/LF/CRLF and events split across chunks (#102).
 - The web UI shows token usage and the estimated cost under each completed answer (#93,
   thanks @xbxfk-twh).
+- Reproducible retrieval benchmark: a self-written corpus with 39 labelled questions in
+  `benchmarks/` and `scripts/benchmark.py`, which scores vector, keyword and hybrid retrieval
+  (optionally reranked) on a fresh in-memory index and prints a Markdown table. The offline
+  results are in the README and kept current by a test (#54).
 - The package ships a `py.typed` marker, so type checkers use citerag's annotations (#104,
   thanks @AnkitPorwal04).
 
