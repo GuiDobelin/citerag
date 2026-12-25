@@ -769,6 +769,7 @@ your CPU are all a pull request needs.
 - [ ] Reproducible retrieval benchmark in this README (offline baseline done, FastEmbed numbers pending)
 - [x] Minimal web UI (upload, chat with citations, ask about selected documents)
 - [x] Observability: structured logs, Prometheus metrics, token usage and cost per question
+- [x] Python client (sync and async, with streaming)
 
 Ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
