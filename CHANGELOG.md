@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Package metadata, source distribution checks and installed-wheel smoke tests in CI, plus
+  maintainer release instructions (#103).
+
 ## [0.9.1] - 2026-12-25
 
 ### Added
