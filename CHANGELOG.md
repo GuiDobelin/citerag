@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Package metadata, source distribution checks and installed-wheel smoke tests in CI, plus
   maintainer release instructions (#103).
+
+## [0.9.1] - 2026-12-25
+
+### Added
+
+- `citerag ask --usage` shows input/output token counts and the estimated cost for streamed
+  and non-streamed answers; no extra output when the flag is absent or no model was called (#92,
+  thanks @AnkitPorwal04).
 - Python client: `citerag.client.Client` covers health, upload (path, bytes or file object),
   URL ingestion, documents, queries and background jobs (`wait_for_job`), returns the
   server's pydantic models and raises typed errors (`AuthenticationError`, `NotFoundError`,
@@ -23,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   multi-line data, comments, CR/LF/CRLF and events split across chunks (#102).
 - The web UI shows token usage and the estimated cost under each completed answer (#93,
   thanks @xbxfk-twh).
+- Reproducible retrieval benchmark: a self-written corpus with 39 labelled questions in
+  `benchmarks/` and `scripts/benchmark.py`, which scores vector, keyword and hybrid retrieval
+  (optionally reranked) on a fresh in-memory index and prints a Markdown table. The offline
+  results are in the README and kept current by a test (#54).
 - The package ships a `py.typed` marker, so type checkers use citerag's annotations (#104,
   thanks @AnkitPorwal04).
 
@@ -235,7 +247,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   files and answer questions with verifiable citations, using Claude or an offline extractive
   generator, with an in-process vector store or Qdrant.
 
-[Unreleased]: https://github.com/GuiDobelin/citerag/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/GuiDobelin/citerag/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/GuiDobelin/citerag/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/GuiDobelin/citerag/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/GuiDobelin/citerag/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/GuiDobelin/citerag/compare/v0.6.0...v0.7.0

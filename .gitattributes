@@ -1,3 +1,4 @@
 docs/demo/*.md text eol=lf
 docs/demo.svg text eol=lf
 tests/snapshots/* text eol=lf
+benchmarks/** text eol=lf

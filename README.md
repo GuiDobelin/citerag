@@ -79,7 +79,10 @@ citerag serve                  # start the API on :8000
 ```
 
 No API key? Run `CITERAG_GENERATOR=extractive citerag ask "..."` to get the best-matching
-passages back verbatim, with no LLM involved.
+passages back verbatim, with no LLM involved. Add `--usage` to `citerag ask` to show
+the model's input/output token counts and estimated USD cost after the answer (also with
+`--no-stream`). When the price is unknown the line says `cost unknown`; no usage line
+is printed if no model was called.
 
 ## Web UI
 
@@ -127,8 +130,8 @@ offline extractive generator, so the answer quotes the passages verbatim.)
 
 Set `CITERAG_API_KEYS` to require an API key on every endpoint except `/health`, `/metrics`
 (see [Metrics](https://github.com/GuiDobelin/citerag/blob/main/README.md#metrics)) and the OpenAPI docs.
-Each entry is `tenant:key`, separated by commas or newlines, and a tenant may have several keys for rotation. To keep the secret itself out of the configuration, give the
-key's SHA-256 instead, as `tenant:sha256:<hex>`. `citerag keygen [TENANT]` (tenant defaults to
+Each entry is `tenant:key`, separated by commas or newlines, and a tenant may have several keys
+for rotation. To keep the secret itself out of the configuration, give the key's SHA-256 instead, as `tenant:sha256:<hex>`. `citerag keygen [TENANT]` (tenant defaults to
 `--tenant`/`CITERAG_TENANT`, else `default`) makes a strong random key and prints it with that hashed entry:
 
 ```console
@@ -710,6 +713,49 @@ handy for tracking regressions in CI. A `source` that is not indexed only prints
 (it scores as a miss). A missing dataset file exits with status 1, and so does a malformed
 line, with its line number in the message.
 
+## Benchmark
+
+[`benchmarks/`](https://github.com/GuiDobelin/citerag/tree/main/benchmarks/) holds a small corpus anyone can rerun: ten self-written help
+center pages for a fictional note-taking app (refunds, shipping, security, pricing, API,
+offline sync and so on) and 39 labelled questions. Many questions are phrased differently
+from the text that answers them ("SMS" for text messages, "nonprofits" for charities), and
+several pages share numbers and terms ("30 days", "business days"), so neither exact keyword
+matching nor a loose topic match is enough on its own.
+
+`scripts/benchmark.py` indexes the corpus into a fresh in-memory store with 400-character
+chunks, scores vector, keyword and hybrid retrieval with the [evaluation](https://github.com/GuiDobelin/citerag/blob/main/README.md#evaluation)
+metrics at k = 3 and prints a Markdown table. Nothing is written to disk and no LLM is called.
+
+```bash
+pip install -e ".[local]"
+python scripts/benchmark.py                   # FastEmbed BAAI/bge-small-en-v1.5
+python scripts/benchmark.py --rerank          # also score each mode with the cross-encoder
+python scripts/benchmark.py --embedder hash   # offline, no model download
+python scripts/benchmark.py --misses          # list the questions each mode missed
+```
+
+The first FastEmbed run downloads the embedding model and, with `--rerank`, the reranker. The offline run below uses the hashing embedder, which has no notion of
+meaning: its vector and hybrid rows are a lexical baseline, not a measure of semantic search.
+It is fully deterministic, and a test reruns it and checks that this table is current.
+
+<!-- benchmark:hash -->
+```text
+Embedder: hash (offline, lexical baseline). Corpus: 10 documents, 43 chunks (size 400, overlap 50). 39 questions, k = 3.
+
+| Retrieval | Recall@3 | MRR@3 | nDCG@3 | Hit rate@3 |
+|---|---|---|---|---|
+| vector | 0.564 | 0.462 | 0.488 | 0.564 |
+| keyword | 0.846 | 0.692 | 0.732 | 0.846 |
+| hybrid | 0.744 | 0.624 | 0.654 | 0.744 |
+```
+<!-- /benchmark:hash -->
+
+With hashed vectors, BM25 alone does best and fusing it with a weak vector ranking costs
+recall. The FastEmbed table (vector, hybrid and reranked rows with real embeddings) is not
+published yet: it needs a run with the model downloaded, tracked in
+[#54](https://github.com/GuiDobelin/citerag/issues/54). If you run it, the exact command and
+your CPU are all a pull request needs.
+
 ## Roadmap
 
 - [x] Background ingestion queue for large uploads
@@ -720,9 +766,10 @@ line, with its line number in the message.
 - [x] Evaluation harness for retrieval quality
 - [x] DOCX loader
 - [x] Ingest web pages by URL
-- [ ] Reproducible retrieval benchmark in this README
+- [ ] Reproducible retrieval benchmark in this README (offline baseline done, FastEmbed numbers pending)
 - [x] Minimal web UI (upload, chat with citations, ask about selected documents)
 - [x] Observability: structured logs, Prometheus metrics, token usage and cost per question
+- [x] Python client (sync and async, with streaming)
 
 Ideas and pull requests are welcome. See [CONTRIBUTING.md](https://github.com/GuiDobelin/citerag/blob/main/CONTRIBUTING.md).
 
@@ -751,6 +798,9 @@ Small, standalone tools built alongside citerag:
 - [prompt-snapshot](https://github.com/GuiDobelin/prompt-snapshot): snapshot tests for LLM
   prompts: a pytest fixture that stores the exact prompt your code builds, fails with a readable
   diff and token delta when it changes, and a CLI with a prompt-size budget for CI.
+- [embed-cache](https://github.com/GuiDobelin/embed-cache): a SQLite disk cache for embeddings
+  that wraps any embedding function, so re-ingesting a corpus or rerunning a retrieval eval only
+  embeds text it hasn't seen, with a per-model dimension check and a `stats`/`clear` CLI.
 
 ## Development
 
@@ -763,6 +813,9 @@ ruff check . && ruff format --check .
 
 If you change the CLI output, regenerate the README demo with `python scripts/make_demo.py`;
 a test fails while `docs/demo.svg` is out of date.
+Likewise, after changing retrieval, chunking or the files in `benchmarks/`, rerun
+`python scripts/benchmark.py --embedder hash` and paste the output into the
+[Benchmark](https://github.com/GuiDobelin/citerag/blob/main/README.md#benchmark) section; a test fails while it is out of date.
 
 Tests use a fake LLM client and a hashing embedder, so they run offline and free.
 
