@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from typing import Protocol
 
 from citerag.models import Hit
+from citerag.store import RANK_DECIMALS
 
 DEFAULT_RERANK_MODEL = "Xenova/ms-marco-MiniLM-L-6-v2"
 
@@ -19,8 +20,9 @@ class Reranker(Protocol):
 def rerank(reranker: Reranker, question: str, hits: list[Hit], k: int) -> list[Hit]:
     """Reorder `hits` by the reranker's scores and keep the best `k`.
 
-    The returned hits carry the reranker score. NaN scores rank last, and ties keep the order of
-    the first-stage ranking.
+    The returned hits carry the reranker score. NaN scores rank last, and ties (scores equal
+    after rounding to `RANK_DECIMALS`, so CPU-dependent float noise cannot swap two hits) keep
+    the order of the first-stage ranking.
     """
     if not hits:
         return []
@@ -29,7 +31,7 @@ def rerank(reranker: Reranker, question: str, hits: list[Hit], k: int) -> list[H
         raise ValueError(f"Reranker returned {len(scores)} scores for {len(hits)} passages.")
     scored = [(-math.inf if math.isnan(s) else s, hit) for s, hit in zip(scores, hits, strict=True)]
     # sorted() is stable, so equal scores keep their first-stage order.
-    ranked = sorted(scored, key=lambda pair: pair[0], reverse=True)
+    ranked = sorted(scored, key=lambda pair: round(pair[0], RANK_DECIMALS), reverse=True)
     return [hit.model_copy(update={"score": float(s)}) for s, hit in ranked[:k]]
 
 

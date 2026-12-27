@@ -138,18 +138,34 @@ def test_memory_store_ties_with_a_doc_filter():
     assert _ids(store.search(q, 5, doc_ids=["c"])) == ["c:0"]
 
 
+def test_memory_store_ranks_nan_scores_last():
+    store = _unit_store([[np.nan, 0.0], [0.5, 0.0], [0.25, 0.0]])
+    q = np.array([1.0, 0.0], dtype=np.float32)
+    assert _ids(store.search(q, 1)) == ["d:1"]
+    assert _ids(store.search(q, 2)) == ["d:1", "d:2"]
+    assert _ids(store.search(q, 3)) == ["d:1", "d:2"]
+
+
 @pytest.mark.parametrize("seed", range(20))
-def test_memory_store_top_k_matches_a_pure_python_ranking(seed):
-    from citerag.store import RANK_DECIMALS, _top_k
+def test_memory_store_search_matches_a_pure_python_ranking(seed):
+    from citerag.store import RANK_DECIMALS
 
     rng = np.random.default_rng(seed)
-    # Few distinct values, so most scores are tied, plus some -inf (filtered-out chunks).
-    scores = rng.integers(-3, 4, size=200).astype(np.float32) / 4
-    scores[rng.random(200) < 0.1] = -np.inf
+    # Few distinct values, so most scores are tied; the query [1, 0] scores each row exactly.
+    values = rng.integers(-3, 4, size=200).astype(np.float32) / 4
+    # Chunks outside the doc filter score -inf and must never come back.
+    allowed = rng.random(200) >= 0.1
+    store = MemoryStore()
+    chunks = [
+        Chunk(id=f"d:{i}", doc_id="d" if ok else "other", source="d.txt", text=str(i))
+        for i, ok in enumerate(allowed)
+    ]
+    store.add(chunks, np.array([[v, 0.0] for v in values], dtype=np.float32))
 
     def rank(i: int) -> tuple[float, int]:
-        return -round(float(scores[i]), RANK_DECIMALS), i
+        return -round(float(values[i]), RANK_DECIMALS), i
 
-    expected = sorted(range(len(scores)), key=rank)
+    expected = [f"d:{i}" for i in sorted(np.flatnonzero(allowed).tolist(), key=rank)]
+    q = np.array([1.0, 0.0], dtype=np.float32)
     for k in (1, 7, 50, 200, 300):
-        assert _top_k(scores, k).tolist() == expected[:k]
+        assert _ids(store.search(q, k, doc_ids=["d"])) == expected[:k]

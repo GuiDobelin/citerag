@@ -17,8 +17,9 @@ logger = logging.getLogger(__name__)
 # Collection metadata key that QdrantStore changes on every write (see `QdrantStore.generation`).
 GENERATION_KEY = "citerag_generation"
 
-# MemoryStore ranks on scores rounded to this many decimals, so float32 noise that differs
-# between BLAS builds (e.g. 1.8e-09 vs 0.0 for the same dot product) cannot reorder hits.
+# MemoryStore and the reranker rank on scores rounded to this many decimals, so float32 noise
+# that differs between BLAS/CPU builds (e.g. 1.8e-09 vs 0.0 for the same dot product) does not
+# reorder hits, except in the rare case of two values straddling a rounding boundary.
 RANK_DECIMALS = 6
 
 
@@ -116,11 +117,14 @@ def _top_k(scores: np.ndarray, k: int) -> np.ndarray:
 
     A plain `np.argsort` is unstable and NumPy picks a SIMD sort per CPU, so equal scores
     came back in a platform-dependent order (#116). Scores are compared after rounding to
-    `RANK_DECIMALS` and ties go to the chunk added first, including at the k-th place.
+    `RANK_DECIMALS` and ties go to the chunk added first, including at the k-th place, so
+    scores closer than that may come back slightly out of order. NaN ranks last.
     """
     if k <= 0:
         return np.empty(0, dtype=np.intp)
     key = np.round(scores, RANK_DECIMALS)
+    # np.partition treats NaN as the largest value; rank it with the filtered-out chunks.
+    key[np.isnan(key)] = -np.inf
     if k < len(key):
         # Keep every index tied with the k-th best, then sort that short list stably.
         threshold = np.partition(key, len(key) - k)[len(key) - k]
