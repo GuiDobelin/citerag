@@ -736,7 +736,8 @@ python scripts/benchmark.py --misses          # list the questions each mode mis
 
 The first FastEmbed run downloads the embedding model and, with `--rerank`, the reranker. The offline run below uses the hashing embedder, which has no notion of
 meaning: its vector and hybrid rows are a lexical baseline, not a measure of semantic search.
-It is fully deterministic, and a test reruns it and checks that this table is current.
+It is fully deterministic on every platform (equal vector scores rank by indexing order),
+and a test reruns it and checks that this table is current.
 
 <!-- benchmark:hash -->
 ```text
@@ -746,7 +747,7 @@ Embedder: hash (offline, lexical baseline). Corpus: 10 documents, 43 chunks (siz
 |---|---|---|---|---|
 | vector | 0.564 | 0.462 | 0.488 | 0.564 |
 | keyword | 0.846 | 0.692 | 0.732 | 0.846 |
-| hybrid | 0.744 | 0.624 | 0.654 | 0.744 |
+| hybrid | 0.718 | 0.615 | 0.642 | 0.718 |
 ```
 <!-- /benchmark:hash -->
 
