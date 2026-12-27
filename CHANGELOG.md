@@ -12,8 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The in-memory store returned chunks with equal scores in a platform-dependent order, because
   NumPy's unstable sort differs per CPU; the same query could get a different top-k on macOS
   and Linux. Ties (also scores equal up to float32 noise) now rank by insertion order,
-  including at the k-th place. The offline benchmark's hybrid row changes accordingly (recall@3
-  0.744 → 0.718) and now matches on every platform (#116, reported by @AnkitPorwal04).
+  including at the k-th place, and NaN scores rank last; the reranker rounds its scores the
+  same way. The offline benchmark's hybrid row changes accordingly (recall@3 0.744 → 0.718)
+  and now matches on every platform (#116, reported by @AnkitPorwal04).
 
 ## [0.9.1] - 2026-12-25
 

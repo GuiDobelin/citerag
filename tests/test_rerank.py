@@ -83,6 +83,13 @@ def test_rerank_keeps_first_stage_order_for_ties_and_non_finite_scores():
     assert _texts(out) == ["b", "c", "a", "d"]
 
 
+def test_rerank_treats_scores_equal_up_to_float_noise_as_ties():
+    hits = _hits("a", "b", "c")
+    out = rerank(FixedReranker([0.1, 0.1 + 3e-9, 0.2]), "q", hits, 3)
+    assert _texts(out) == ["c", "a", "b"]
+    assert out[2].score == 0.1 + 3e-9
+
+
 def test_rerank_without_hits_does_not_call_the_model():
     reranker = KeywordReranker("x")
     assert rerank(reranker, "q", [], 3) == []
