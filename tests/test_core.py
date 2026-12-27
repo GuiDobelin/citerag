@@ -94,3 +94,62 @@ def test_memory_store_reopens_after_its_last_document_is_deleted(tmp_path):
     reloaded = MemoryStore(tmp_path)
     assert reloaded.documents() == []
     assert reloaded.search(e.embed(["Lisbon trams"])[0], 1) == []
+
+
+def _unit_store(rows: list[list[float]]) -> MemoryStore:
+    store = MemoryStore()
+    chunks = [Chunk(id=f"d:{i}", doc_id="d", source="d.txt", text=str(i)) for i in range(len(rows))]
+    store.add(chunks, np.array(rows, dtype=np.float32))
+    return store
+
+
+def _ids(hits) -> list[str]:
+    return [h.chunk.id for h in hits]
+
+
+def test_memory_store_breaks_ties_by_insertion_order():
+    # Scores for the query [1, 0]: 0.6, 0.8, 0.6, 0.8, 0.6, 0.0 (#116).
+    rows = [[0.6, 0.8], [0.8, 0.6], [0.6, -0.8], [0.8, -0.6], [0.6, 0.8], [0.0, 1.0]]
+    store = _unit_store(rows)
+    q = np.array([1.0, 0.0], dtype=np.float32)
+    assert _ids(store.search(q, 6)) == ["d:1", "d:3", "d:0", "d:2", "d:4", "d:5"]
+    # Ties at the k-th place go to the chunk added first, too.
+    assert _ids(store.search(q, 3)) == ["d:1", "d:3", "d:0"]
+    assert _ids(store.search(q, 4)) == ["d:1", "d:3", "d:0", "d:2"]
+    assert _ids(store.search(q, 10)) == ["d:1", "d:3", "d:0", "d:2", "d:4", "d:5"]
+    assert store.search(q, 0) == []
+
+
+def test_memory_store_ties_survive_float_noise_and_keep_raw_scores():
+    # Scores that only differ by float32 rounding noise rank as equal, by insertion order.
+    store = _unit_store([[0.0, 1.0], [2e-9, 1.0], [-2e-9, 1.0], [0.5, 1.0]])
+    hits = store.search(np.array([1.0, 0.0], dtype=np.float32), 3)
+    assert _ids(hits) == ["d:3", "d:0", "d:1"]
+    assert hits[2].score == pytest.approx(2e-9)
+
+
+def test_memory_store_ties_with_a_doc_filter():
+    rows = [[1.0, 0.0]] * 4
+    store = MemoryStore()
+    chunks = [Chunk(id=f"{d}:0", doc_id=d, source=f"{d}.txt", text=d) for d in "abcd"]
+    store.add(chunks, np.array(rows, dtype=np.float32))
+    q = np.array([1.0, 0.0], dtype=np.float32)
+    assert _ids(store.search(q, 2, doc_ids=["d", "b", "c"])) == ["b:0", "c:0"]
+    assert _ids(store.search(q, 5, doc_ids=["c"])) == ["c:0"]
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_memory_store_top_k_matches_a_pure_python_ranking(seed):
+    from citerag.store import RANK_DECIMALS, _top_k
+
+    rng = np.random.default_rng(seed)
+    # Few distinct values, so most scores are tied, plus some -inf (filtered-out chunks).
+    scores = rng.integers(-3, 4, size=200).astype(np.float32) / 4
+    scores[rng.random(200) < 0.1] = -np.inf
+
+    def rank(i: int) -> tuple[float, int]:
+        return -round(float(scores[i]), RANK_DECIMALS), i
+
+    expected = sorted(range(len(scores)), key=rank)
+    for k in (1, 7, 50, 200, 300):
+        assert _top_k(scores, k).tolist() == expected[:k]

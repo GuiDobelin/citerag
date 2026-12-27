@@ -17,6 +17,10 @@ logger = logging.getLogger(__name__)
 # Collection metadata key that QdrantStore changes on every write (see `QdrantStore.generation`).
 GENERATION_KEY = "citerag_generation"
 
+# MemoryStore ranks on scores rounded to this many decimals, so float32 noise that differs
+# between BLAS builds (e.g. 1.8e-09 vs 0.0 for the same dot product) cannot reorder hits.
+RANK_DECIMALS = 6
+
 
 class VectorStore(Protocol):
     """What RAG needs from a store.
@@ -66,7 +70,7 @@ class MemoryStore:
             if doc_ids:
                 allowed = np.array([c.doc_id in doc_ids for c in self._chunks])
                 scores = np.where(allowed, scores, -np.inf)
-            top = np.argsort(-scores)[:k]
+            top = _top_k(scores, k)
             return [
                 Hit(chunk=self._chunks[i], score=float(scores[i]))
                 for i in top
@@ -105,6 +109,25 @@ class MemoryStore:
             np.save(self._path / "vectors.npy", self._vectors)
         else:
             (self._path / "vectors.npy").unlink(missing_ok=True)
+
+
+def _top_k(scores: np.ndarray, k: int) -> np.ndarray:
+    """Indices of the `k` best scores, best first, in the same order on every platform.
+
+    A plain `np.argsort` is unstable and NumPy picks a SIMD sort per CPU, so equal scores
+    came back in a platform-dependent order (#116). Scores are compared after rounding to
+    `RANK_DECIMALS` and ties go to the chunk added first, including at the k-th place.
+    """
+    if k <= 0:
+        return np.empty(0, dtype=np.intp)
+    key = np.round(scores, RANK_DECIMALS)
+    if k < len(key):
+        # Keep every index tied with the k-th best, then sort that short list stably.
+        threshold = np.partition(key, len(key) - k)[len(key) - k]
+        candidates = np.flatnonzero(key >= threshold)
+    else:
+        candidates = np.arange(len(key))
+    return candidates[np.argsort(-key[candidates], kind="stable")][:k]
 
 
 class QdrantStore:
