@@ -57,5 +57,8 @@ nav:
       - Observability: observability.md
       - Troubleshooting: troubleshooting.md
       - Evaluation and benchmark: evaluation.md
+  - Deploy:
+      - Render: deploy-render.md
+      - Fly.io: deploy-fly.md
   - Ecosystem: ecosystem.md
   - Development: development.md
