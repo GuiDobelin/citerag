@@ -7,7 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Documentation site built with MkDocs and Material for MkDocs (`mkdocs.yml`, pages in
+  `docs/`): getting started, configuration, HTTP API, Python client, web UI, architecture,
+  observability, evaluation and benchmark. `pip install -e ".[docs]"` and `mkdocs serve` to
+  preview it; the `dev` extra includes it. A test builds it with `--strict`, so broken links
+  and anchors fail CI (#118).
+- Tests that fail when a setting has no row in the configuration table of the README or the
+  docs, or when either documents a variable citerag doesn't read (#118).
+
 ### Fixed
+
+- `CITERAG_MAX_ANSWER_TOKENS` (default 16000, the `max_tokens` of each answer) was missing
+  from the configuration table (#118).
 
 - The in-memory store returned chunks with equal scores in a platform-dependent order, because
   NumPy's unstable sort differs per CPU; the same query could get a different top-k on macOS
