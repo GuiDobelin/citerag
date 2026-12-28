@@ -21,7 +21,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `CITERAG_MAX_ANSWER_TOKENS` (default 16000, the `max_tokens` of each answer) was missing
   from the configuration table (#118).
-
 - The in-memory store returned chunks with equal scores in a platform-dependent order, because
   NumPy's unstable sort differs per CPU; the same query could get a different top-k on macOS
   and Linux. Ties (also scores equal up to float32 noise) now rank by insertion order,

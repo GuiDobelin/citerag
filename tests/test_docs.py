@@ -20,7 +20,17 @@ def documented(page: str) -> set[str]:
 
 def settings_variables() -> set[str]:
     prefix = Settings.model_config["env_prefix"]
-    return {f"{prefix}{name}".upper() for name in Settings.model_fields}
+    names = set()
+    for name, field in Settings.model_fields.items():
+        alias = field.validation_alias
+        names.add(alias.upper() if isinstance(alias, str) else f"{prefix}{name}".upper())
+    return names
+
+
+def test_settings_variables_follow_the_prefix():
+    variables = settings_variables()
+    assert "CITERAG_MAX_ANSWER_TOKENS" in variables
+    assert all(v.startswith("CITERAG_") for v in variables)
 
 
 @pytest.mark.parametrize("page", ["README.md", "docs/configuration.md"])
