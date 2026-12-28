@@ -55,6 +55,7 @@ nav:
   - Operations:
       - Architecture: architecture.md
       - Observability: observability.md
+      - Troubleshooting: troubleshooting.md
       - Evaluation and benchmark: evaluation.md
   - Ecosystem: ecosystem.md
   - Development: development.md
