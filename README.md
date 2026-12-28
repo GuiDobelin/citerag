@@ -26,6 +26,9 @@ Sources:
 <sub>The demo runs offline with the `extractive` generator; regenerate it with
 `python scripts/make_demo.py`.</sub>
 
+**Documentation:** the [`docs/`](docs/index.md) folder is a MkDocs site with the guides below
+split into pages; run `pip install -e ".[docs]" && mkdocs serve` to browse it locally.
+
 ## Why citerag
 
 - **Verifiable answers.** Uses Claude's built-in citations API: quotes are returned by the model
@@ -772,6 +775,7 @@ your CPU are all a pull request needs.
 - [x] Minimal web UI (upload, chat with citations, ask about selected documents)
 - [x] Observability: structured logs, Prometheus metrics, token usage and cost per question
 - [x] Python client (sync and async, with streaming)
+- [ ] Documentation site and deploy guides (Render, Fly.io, Helm)
 
 Ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -817,9 +821,13 @@ If you change the CLI output, regenerate the README demo with `python scripts/ma
 a test fails while `docs/demo.svg` is out of date.
 Likewise, after changing retrieval, chunking or the files in `benchmarks/`, rerun
 `python scripts/benchmark.py --embedder hash` and paste the output into the
-[Benchmark](#benchmark) section; a test fails while it is out of date.
+[Benchmark](#benchmark) section and `docs/evaluation.md`; a test fails while either is out of date.
 
 Tests use a fake LLM client and a hashing embedder, so they run offline and free.
+
+The documentation site lives in `docs/` (`mkdocs serve` to preview, `mkdocs build --strict` is
+run by the tests). Its pages repeat the README's guides, so update both when you change one;
+a test fails if the configuration tables or the benchmark tables drift apart.
 
 ## License
 

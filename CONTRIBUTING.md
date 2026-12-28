@@ -16,6 +16,8 @@ Thanks for helping out. Bug reports, ideas and pull requests are all welcome.
    The exact request sent to Claude (system prompt, document blocks, options) is pinned in
    `tests/snapshots/claude_request.txt`. If you change it on purpose, regenerate the file with
    `CITERAG_UPDATE_SNAPSHOTS=1 pytest tests/test_request_snapshot.py` and commit the diff.
+   Documentation changes go in `docs/` (and the README section it repeats, if any). Preview
+   them with `mkdocs serve`; `mkdocs build --strict` must pass (the tests run it).
 5. Open a pull request describing what changed and why.
 
 Good first contributions are listed under the
