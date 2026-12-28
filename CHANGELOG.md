@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and anchors fail CI (#118).
 - Tests that fail when a setting has no row in the configuration table of the README or the
   docs, or when either documents a variable citerag doesn't read (#118).
+- Package metadata, source distribution checks and installed-wheel smoke tests in CI, plus
+  maintainer release instructions (#103).
 
 ### Fixed
 

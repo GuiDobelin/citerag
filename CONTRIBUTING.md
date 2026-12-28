@@ -20,5 +20,7 @@ Thanks for helping out. Bug reports, ideas and pull requests are all welcome.
    them with `mkdocs serve`; `mkdocs build --strict` must pass (the tests run it).
 5. Open a pull request describing what changed and why.
 
+For the maintainer release checklist and package smoke checks, see [RELEASING.md](RELEASING.md).
+
 Good first contributions are listed under the
 [`good first issue`](https://github.com/GuiDobelin/citerag/labels/good%20first%20issue) label.
