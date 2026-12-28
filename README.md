@@ -26,6 +26,9 @@ Sources:
 <sub>The demo runs offline with the `extractive` generator; regenerate it with
 `python scripts/make_demo.py`.</sub>
 
+**Documentation:** the [`docs/`](https://github.com/GuiDobelin/citerag/blob/main/docs/index.md) folder is a MkDocs site with the guides below
+split into pages; run `pip install -e ".[docs]" && mkdocs serve` to browse it locally.
+
 ## Why citerag
 
 - **Verifiable answers.** Uses Claude's built-in citations API: quotes are returned by the model
@@ -467,6 +470,7 @@ All settings are environment variables (or entries in `.env`).
 | `CITERAG_GENERATOR`        | `claude`                 | `claude` or `extractive` (offline, no LLM).      |
 | `CITERAG_CLAUDE_MODEL`     | `claude-opus-5-5`        | Any Claude model ID.                             |
 | `CITERAG_CLAUDE_EFFORT`    | `medium`                 | `low` … `max`. Lower is faster and cheaper.      |
+| `CITERAG_MAX_ANSWER_TOKENS` | `16000`              | Upper limit on tokens Claude may generate per answer (`max_tokens`). |
 | `CITERAG_MODEL_PRICES`     |                          | JSON of model ID → prices in USD per million tokens, merged over the built-in table. See [API](https://github.com/GuiDobelin/citerag/blob/main/README.md#api). |
 | `CITERAG_EMBEDDER`         | `fastembed`              | `fastembed` (local) or `hash` (tests only).      |
 | `CITERAG_EMBEDDING_MODEL`  | `BAAI/bge-small-en-v1.5` | Any [fastembed model][models]. For non-English documents, pick a multilingual one. |
@@ -771,6 +775,7 @@ your CPU are all a pull request needs.
 - [x] Minimal web UI (upload, chat with citations, ask about selected documents)
 - [x] Observability: structured logs, Prometheus metrics, token usage and cost per question
 - [x] Python client (sync and async, with streaming)
+- [ ] Documentation site and deploy guides (Render, Fly.io, Helm)
 
 Ideas and pull requests are welcome. See [CONTRIBUTING.md](https://github.com/GuiDobelin/citerag/blob/main/CONTRIBUTING.md).
 
@@ -816,9 +821,14 @@ If you change the CLI output, regenerate the README demo with `python scripts/ma
 a test fails while `docs/demo.svg` is out of date.
 Likewise, after changing retrieval, chunking or the files in `benchmarks/`, rerun
 `python scripts/benchmark.py --embedder hash` and paste the output into the
-[Benchmark](https://github.com/GuiDobelin/citerag/blob/main/README.md#benchmark) section; a test fails while it is out of date.
+[Benchmark](https://github.com/GuiDobelin/citerag/blob/main/README.md#benchmark) section and
+`docs/evaluation.md`; a test fails while either is out of date.
 
 Tests use a fake LLM client and a hashing embedder, so they run offline and free.
+
+The documentation site lives in `docs/` (`mkdocs serve` to preview, `mkdocs build --strict` is
+run by the tests). Its pages repeat the README's guides, so update both when you change one;
+a test fails if the configuration tables or the benchmark tables drift apart.
 
 ## License
 

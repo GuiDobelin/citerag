@@ -1,0 +1,60 @@
+site_name: citerag
+site_description: Self-hostable RAG API that answers questions about your documents with verifiable citations.
+site_url: https://guidobelin.github.io/citerag/
+repo_url: https://github.com/GuiDobelin/citerag
+repo_name: GuiDobelin/citerag
+edit_uri: edit/main/docs/
+copyright: MIT licensed
+
+# Sample files used by scripts/make_demo.py, not documentation pages.
+exclude_docs: |
+  demo/
+
+theme:
+  name: material
+  features:
+    - content.code.copy
+    - navigation.sections
+    - navigation.top
+    - search.suggest
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Configuration: configuration.md
+  - Usage:
+      - HTTP API: api.md
+      - Python client: python-client.md
+      - Web UI: web-ui.md
+  - Operations:
+      - Architecture: architecture.md
+      - Observability: observability.md
+      - Evaluation and benchmark: evaluation.md
+  - Ecosystem: ecosystem.md
+  - Development: development.md

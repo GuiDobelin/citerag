@@ -55,13 +55,14 @@ def test_documents_split_into_several_chunks(rag):
     assert all(d.chunks >= 2 for d in rag.documents())
 
 
-def test_readme_table_matches_an_offline_run(bench):
-    readme = (ROOT / "README.md").read_text(encoding="utf-8").replace("\r\n", "\n")
-    match = README_TABLE.search(readme)
-    assert match, "README is missing the <!-- benchmark:hash --> block"
+@pytest.mark.parametrize("page", ["README.md", "docs/evaluation.md"])
+def test_published_table_matches_an_offline_run(bench, page):
+    text = (ROOT / page).read_text(encoding="utf-8").replace("\r\n", "\n")
+    match = README_TABLE.search(text)
+    assert match, f"{page} is missing the <!-- benchmark:hash --> block"
     assert match.group(1) == bench.report("hash"), (
         "Benchmark results changed: rerun `python scripts/benchmark.py --embedder hash` "
-        "and update the README."
+        f"and update {page}."
     )
 
 

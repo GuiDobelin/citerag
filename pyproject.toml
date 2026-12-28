@@ -41,7 +41,8 @@ dependencies = [
 local = ["fastembed>=0.4"]
 qdrant = ["qdrant-client>=1.16"]
 all = ["citerag[local,qdrant]"]
-dev = ["citerag[all]", "pytest>=8", "httpx>=0.27", "ruff>=0.6", "hatchling>=1.25"]
+docs = ["mkdocs>=1.6", "mkdocs-material>=9.5"]
+dev = ["citerag[all,docs]", "pytest>=8", "httpx>=0.27", "ruff>=0.6", "hatchling>=1.25"]
 
 [project.scripts]
 citerag = "citerag.cli:app"
@@ -49,7 +50,7 @@ citerag = "citerag.cli:app"
 [project.urls]
 Homepage = "https://github.com/GuiDobelin/citerag"
 Issues = "https://github.com/GuiDobelin/citerag/issues"
-Documentation = "https://github.com/GuiDobelin/citerag#readme"
+Documentation = "https://github.com/GuiDobelin/citerag/blob/main/docs/index.md"
 Changelog = "https://github.com/GuiDobelin/citerag/blob/main/CHANGELOG.md"
 
 [tool.hatch.build.targets.wheel]
