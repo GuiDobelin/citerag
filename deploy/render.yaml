@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: citerag
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: CITERAG_STORE
+        value: memory
+      - key: CITERAG_DATA_DIR
+        value: /data
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: CITERAG_API_KEYS
+        sync: false
+    disk:
+      name: citerag-data
+      mountPath: /data
+      sizeGB: 1
