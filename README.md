@@ -467,6 +467,7 @@ All settings are environment variables (or entries in `.env`).
 | `CITERAG_GENERATOR`        | `claude`                 | `claude` or `extractive` (offline, no LLM).      |
 | `CITERAG_CLAUDE_MODEL`     | `claude-opus-5-5`        | Any Claude model ID.                             |
 | `CITERAG_CLAUDE_EFFORT`    | `medium`                 | `low` … `max`. Lower is faster and cheaper.      |
+| `CITERAG_MAX_ANSWER_TOKENS` | `16000`              | Upper limit on tokens Claude may generate per answer (`max_tokens`). |
 | `CITERAG_MODEL_PRICES`     |                          | JSON of model ID → prices in USD per million tokens, merged over the built-in table. See [API](#api). |
 | `CITERAG_EMBEDDER`         | `fastembed`              | `fastembed` (local) or `hash` (tests only).      |
 | `CITERAG_EMBEDDING_MODEL`  | `BAAI/bge-small-en-v1.5` | Any [fastembed model][models]. For non-English documents, pick a multilingual one. |
