@@ -3,6 +3,7 @@
 **Ask questions about your documents and get answers with citations you can check.**
 
 [![CI](https://github.com/GuiDobelin/citerag/actions/workflows/ci.yml/badge.svg)](https://github.com/GuiDobelin/citerag/actions/workflows/ci.yml)
+[![Docs](https://github.com/GuiDobelin/citerag/actions/workflows/docs.yml/badge.svg)](https://guidobelin.github.io/citerag/)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -26,8 +27,9 @@ Sources:
 <sub>The demo runs offline with the `extractive` generator; regenerate it with
 `python scripts/make_demo.py`.</sub>
 
-**Documentation:** the [`docs/`](docs/index.md) folder is a MkDocs site with the guides below
-split into pages; run `pip install -e ".[docs]" && mkdocs serve` to browse it locally.
+**Documentation:** <https://guidobelin.github.io/citerag/> has the guides below split into
+pages. It is built from [`docs/`](docs/index.md) and published on every push to `main`; run
+`pip install -e ".[docs]" && mkdocs serve` to browse it locally.
 
 ## Why citerag
 

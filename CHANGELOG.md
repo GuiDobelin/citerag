@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Deployment configs and guides for Render (`deploy/render.yaml` Blueprint) and Fly.io
   (`deploy/fly.toml`): one instance with a persistent disk at `/data`, `/health` check,
   secrets kept out of the files; a test checks both configs only use real settings (#120).
+- The docs site is published to <https://guidobelin.github.io/citerag/> on every push to
+  `main` by a `Docs` workflow, which also builds it with `--strict` on pull requests that touch
+  it. `Documentation` URL in the package metadata and a docs badge in the README (#119).
 
 ### Fixed
 

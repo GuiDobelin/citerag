@@ -45,6 +45,7 @@ citerag = "citerag.cli:app"
 
 [project.urls]
 Homepage = "https://github.com/GuiDobelin/citerag"
+Documentation = "https://guidobelin.github.io/citerag/"
 Issues = "https://github.com/GuiDobelin/citerag/issues"
 
 [tool.hatch.build.targets.wheel]
