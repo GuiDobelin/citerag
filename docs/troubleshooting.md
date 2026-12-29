@@ -16,8 +16,9 @@ not provide useful semantic search).
 
 Authentication is enabled only when `CITERAG_API_KEYS` is non-empty. Its entries
 use the `tenant:key` format, for example `default:my-secret`. Send the key as
-`Authorization: Bearer my-secret`; a missing key, the wrong tenant prefix, or a
-key with whitespace will be rejected. The web UI calls the API too, so enter
+`Authorization: Bearer my-secret` (or `X-API-Key: my-secret`), without the
+tenant prefix; the key selects the tenant. A missing key, or a key copied with
+surrounding whitespace, is rejected. The web UI calls the API too, so enter
 the same key when it prompts you. If you intend to run without authentication,
 leave `CITERAG_API_KEYS` empty and restart the service.
 
@@ -65,8 +66,8 @@ reachable from the container, not just your laptop, and use the same
 `CITERAG_GENERATOR=claude` is the default and requires `ANTHROPIC_API_KEY`.
 Set `CITERAG_GENERATOR=extractive` to run without an LLM (offline extractive
 answers). For Claude, verify the key, `CITERAG_CLAUDE_MODEL`, and
-`CITERAG_MAX_ANSWER_TOKENS`; an invalid model or exhausted quota leaves the
-scan usable but the answer step failing. Use the extractive generator as a
+`CITERAG_MAX_ANSWER_TOKENS`; an invalid model or exhausted quota leaves
+retrieval working but the answer step failing. Use the extractive generator as a
 quick connectivity check before debugging API credentials.
 
 ## Why is `/metrics` missing or returning `401`?

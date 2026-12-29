@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and anchors fail CI (#118).
 - Tests that fail when a setting has no row in the configuration table of the README or the
   docs, or when either documents a variable citerag doesn't read (#118).
+- Troubleshooting page in the docs: slow first start, `401`, missing answers, changing the
+  embedding model, `413`/`429`/`503` on upload, URL ingestion, Claude errors, `/metrics`,
+  persistence and debug logs (#122).
 
 ### Fixed
 
