@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Troubleshooting page in the docs: slow first start, `401`, missing answers, changing the
   embedding model, `413`/`429`/`503` on upload, URL ingestion, Claude errors, `/metrics`,
   persistence and debug logs (#122).
+- Deployment configs and guides for Render (`deploy/render.yaml` Blueprint) and Fly.io
+  (`deploy/fly.toml`): one instance with a persistent disk at `/data`, `/health` check,
+  secrets kept out of the files; a test checks both configs only use real settings (#120).
 
 ### Fixed
 

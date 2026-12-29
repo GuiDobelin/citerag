@@ -1,6 +1,6 @@
 # Deploy on Render
 
-The checked-in [`deploy/render.yaml`](../deploy/render.yaml) Blueprint creates
+The checked-in [`deploy/render.yaml`](https://github.com/GuiDobelin/citerag/blob/main/deploy/render.yaml) Blueprint creates
 one Docker web service from the repository `Dockerfile`, with `/health` as the
 health check and a persistent disk mounted at `/data`.
 
@@ -16,8 +16,9 @@ health check and a persistent disk mounted at `/data`.
 ## Deploy
 
 1. In Render, choose **New → Blueprint** and connect the repository.
-2. Select the branch containing `deploy/render.yaml`; Render previews the
-   service and disk. Apply the Blueprint.
+2. Select the branch containing `deploy/render.yaml` and set **Blueprint Path**
+   to `deploy/render.yaml` (Render looks for `render.yaml` at the repository
+   root by default). Render previews the service and disk; apply the Blueprint.
 3. Open the new service's **Environment** page and set the two secrets marked
    `sync: false` in the Blueprint:
 

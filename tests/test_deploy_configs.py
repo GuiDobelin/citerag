@@ -1,26 +1,11 @@
-import ast
 import re
+import tomllib
 from pathlib import Path
 
-import tomllib
 import yaml
+from test_docs import settings_variables
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def _settings_fields() -> set[str]:
-    tree = ast.parse((ROOT / "src" / "citerag" / "config.py").read_text(encoding="utf-8"))
-    fields: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ClassDef) and node.name == "Settings":
-            for stmt in node.body:
-                if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
-                    fields.add(stmt.target.id.upper())
-    return fields
-
-
-def _real_settings() -> set[str]:
-    return {"CITERAG_" + field for field in _settings_fields()}
 
 
 def test_render_blueprint_parses_and_only_uses_real_settings():
@@ -33,7 +18,7 @@ def test_render_blueprint_parses_and_only_uses_real_settings():
     env = {item["key"]: item for item in service["envVars"]}
     for key in env:
         if key.startswith("CITERAG_"):
-            assert key in _real_settings(), f"{key} is not a Settings field"
+            assert key in settings_variables(), f"{key} is not a Settings field"
     for secret_key in ("ANTHROPIC_API_KEY", "CITERAG_API_KEYS"):
         assert env[secret_key].get("sync") is False
         assert "value" not in env[secret_key]
@@ -50,7 +35,7 @@ def test_fly_config_parses_and_only_uses_real_settings():
     env = config["env"]
     for key in env:
         if key.startswith("CITERAG_"):
-            assert key in _real_settings(), f"{key} is not a Settings field"
+            assert key in settings_variables(), f"{key} is not a Settings field"
     assert "ANTHROPIC_API_KEY" not in env
     assert "CITERAG_API_KEYS" not in env
     text = (ROOT / "deploy" / "fly.toml").read_text(encoding="utf-8")
