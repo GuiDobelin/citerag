@@ -26,3 +26,7 @@ Small, standalone tools built alongside citerag:
 - [embed-cache](https://github.com/GuiDobelin/embed-cache): a SQLite disk cache for embeddings
   that wraps any embedding function, so re-ingesting a corpus or rerunning a retrieval eval only
   embeds text it hasn't seen, with a per-model dimension check and a `stats`/`clear` CLI.
+- [docs-linkcheck](https://github.com/GuiDobelin/docs-linkcheck): an offline checker for relative
+  links and `#anchors` in Markdown, using GitHub or MkDocs heading rules. It catches renamed
+  headings, moved files and case mismatches without the network, with GitHub annotations for CI
+  and a pre-commit hook.
