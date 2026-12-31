@@ -60,5 +60,6 @@ nav:
   - Deploy:
       - Render: deploy-render.md
       - Fly.io: deploy-fly.md
+      - Kubernetes (Helm): deploy-kubernetes.md
   - Ecosystem: ecosystem.md
   - Development: development.md
