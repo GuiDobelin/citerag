@@ -1,0 +1,19 @@
+apiVersion: v2
+name: citerag
+description: Self-hostable RAG API that answers questions about your documents with verifiable citations.
+type: application
+# Chart version, bumped when the chart changes.
+version: 0.1.0
+# The citerag release the chart deploys by default (image tag). Kept equal to the package version.
+appVersion: "0.9.1"
+home: https://guidobelin.github.io/citerag/
+sources:
+  - https://github.com/GuiDobelin/citerag
+keywords:
+  - rag
+  - llm
+  - claude
+  - search
+maintainers:
+  - name: GuiDobelin
+    url: https://github.com/GuiDobelin

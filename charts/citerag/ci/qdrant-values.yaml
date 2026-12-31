@@ -1,0 +1,18 @@
+# Used by tests/test_helm.py: several replicas on an external Qdrant, with an Ingress.
+replicaCount: 3
+store: qdrant
+qdrant:
+  url: http://qdrant.qdrant.svc.cluster.local:6333
+existingSecret: citerag-secrets
+service:
+  sessionAffinity: ClientIP
+ingress:
+  enabled: true
+  className: nginx
+  tls:
+    - secretName: citerag-tls
+      hosts:
+        - citerag.example.com
+extraEnv:
+  - name: CITERAG_LOG_FORMAT
+    value: json

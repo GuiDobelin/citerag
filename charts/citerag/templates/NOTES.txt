@@ -1,0 +1,27 @@
+citerag {{ .Values.image.tag | default .Chart.AppVersion }} is deployed as {{ include "citerag.fullname" . }} ({{ .Values.store }} store).
+
+Check it from your machine:
+
+  kubectl port-forward --namespace {{ .Release.Namespace }} svc/{{ include "citerag.fullname" . }} 8000:{{ .Values.service.port }}
+  curl -fsS http://localhost:8000/health
+{{- if .Values.ingress.enabled }}
+
+Ingress hosts:
+{{- range .Values.ingress.hosts }}
+  - {{ if $.Values.ingress.tls }}https{{ else }}http{{ end }}://{{ .host }}
+{{- end }}
+{{- end }}
+{{- if and (eq .Values.store "memory") (not .Values.persistence.enabled) (not .Values.persistence.existingClaim) }}
+
+WARNING: persistence is disabled, so the indexed documents are lost when the pod restarts.
+{{- end }}
+{{- if and (not .Values.existingSecret) (not .Values.secrets.apiKeys) }}
+
+WARNING: no API keys are configured, so anyone who can reach the service can read and change
+the documents. Set secrets.apiKeys (see `citerag keygen`) or existingSecret.
+{{- end }}
+{{- if and (not .Values.existingSecret) (not .Values.secrets.anthropicApiKey) }}
+
+No Anthropic API key is configured: set secrets.anthropicApiKey, or CITERAG_GENERATOR=extractive
+in extraEnv to answer without an LLM.
+{{- end }}

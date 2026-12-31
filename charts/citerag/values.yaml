@@ -1,0 +1,142 @@
+# Default values for the citerag chart. See docs/deploy-kubernetes.md.
+
+# More than one replica needs `store: qdrant`: the file-backed `memory` store belongs to a
+# single process, and the chart refuses to render otherwise.
+replicaCount: 1
+
+image:
+  # There is no public image yet: build the repository's Dockerfile and push it to your
+  # registry, for example `docker build -t registry.example.com/citerag:0.9.1 .`.
+  repository: citerag
+  # Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# `memory` keeps vectors in files under /data (on the PersistentVolumeClaim below);
+# `qdrant` uses the external Qdrant at `qdrant.url` and allows several replicas.
+store: memory
+
+qdrant:
+  # For example http://qdrant.qdrant.svc.cluster.local:6333. citerag does not send a Qdrant
+  # API key yet, so use a Qdrant reachable only from inside the cluster.
+  url: ""
+  collection: citerag
+
+# Secrets for the API. Either let the chart create a Secret from the values below (avoid
+# committing them: pass them with --set or a values file kept out of git), or point
+# `existingSecret` at a Secret you manage, in which case the values below are ignored.
+secrets:
+  # Anthropic API key, for CITERAG_GENERATOR=claude (the default).
+  anthropicApiKey: ""
+  # CITERAG_API_KEYS: `tenant:key` entries; empty disables authentication.
+  apiKeys: ""
+
+existingSecret: ""
+# Key names inside the Secret (the chart's own Secret or `existingSecret`).
+secretKeys:
+  anthropicApiKey: ANTHROPIC_API_KEY
+  apiKeys: CITERAG_API_KEYS
+
+# Extra environment variables for the container, as Kubernetes EnvVar objects, for any
+# CITERAG_* setting. The variables the chart manages (store, data dir, Qdrant URL and
+# collection, API keys) are set through the values above and rejected here.
+extraEnv: []
+#  - name: CITERAG_TOP_K
+#    value: "8"
+#  - name: CITERAG_LOG_FORMAT
+#    value: json
+
+# Persistent storage for the `memory` store, mounted at /data. Ignored with `store: qdrant`.
+persistence:
+  enabled: true
+  # Empty uses the cluster's default StorageClass.
+  storageClass: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 1Gi
+  # Use a PersistentVolumeClaim you created instead of one made by the chart.
+  existingClaim: ""
+
+service:
+  type: ClusterIP
+  port: 8000
+  # Background ingestion jobs live in the memory of the replica that accepted them; with
+  # several replicas, `ClientIP` keeps a client's polls of GET /jobs/{id} on the same pod.
+  sessionAffinity: None
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: citerag.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  #  - secretName: citerag-tls
+  #    hosts:
+  #      - citerag.example.com
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  # citerag does not call the Kubernetes API.
+  automount: false
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+# The embedding model is loaded in memory; raise the memory limit for larger models.
+resources:
+  requests:
+    cpu: 250m
+    memory: 768Mi
+  limits:
+    memory: 2Gi
+
+# The first start loads the embedding model, so the startup probe allows up to ~5 minutes
+# before the liveness probe takes over.
+startupProbe:
+  httpGet:
+    path: /health
+    port: http
+  periodSeconds: 5
+  failureThreshold: 60
+livenessProbe:
+  httpGet:
+    path: /health
+    port: http
+  periodSeconds: 20
+  timeoutSeconds: 5
+  failureThreshold: 3
+readinessProbe:
+  httpGet:
+    path: /health
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
