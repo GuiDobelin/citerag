@@ -9,7 +9,7 @@ probes.
 
 ## Prerequisites
 
-- Helm 3 and a cluster you can deploy to.
+- Helm 3 or 4 and a cluster you can deploy to.
 - The citerag image in a registry the cluster can pull from. There is no public
   image yet, so build the repository's `Dockerfile` and push it:
 
@@ -41,11 +41,13 @@ helm install citerag ./charts/citerag \
   --set existingSecret=citerag-secrets
 ```
 
-Both keys are optional in an `existingSecret`; rename them with
-`secretKeys.anthropicApiKey` and `secretKeys.apiKeys`. Alternatively set
+The pod does not start until that Secret has both keys, so a typo in its name
+can't leave the API running without authentication. Rename the keys with
+`secretKeys.anthropicApiKey` and `secretKeys.apiKeys`, or set one to `""` to
+not read it (for example with `CITERAG_GENERATOR=extractive`). Alternatively set
 `secrets.anthropicApiKey` and `secrets.apiKeys`, and the chart creates the
 Secret and restarts the pods when it changes; pass them with `--set` or a
-values file kept out of git. Then check the release:
+values file kept out of git; `existingSecret` and `secrets.*` can't be combined. Then check the release:
 
 ```sh
 kubectl port-forward svc/citerag 8000:8000

@@ -15,12 +15,12 @@ Ingress hosts:
 
 WARNING: persistence is disabled, so the indexed documents are lost when the pod restarts.
 {{- end }}
-{{- if and (not .Values.existingSecret) (not .Values.secrets.apiKeys) }}
+{{- if not (ternary .Values.secretKeys.apiKeys .Values.secrets.apiKeys (not (empty .Values.existingSecret))) }}
 
 WARNING: no API keys are configured, so anyone who can reach the service can read and change
 the documents. Set secrets.apiKeys (see `citerag keygen`) or existingSecret.
 {{- end }}
-{{- if and (not .Values.existingSecret) (not .Values.secrets.anthropicApiKey) }}
+{{- if not (ternary .Values.secretKeys.anthropicApiKey .Values.secrets.anthropicApiKey (not (empty .Values.existingSecret))) }}
 
 No Anthropic API key is configured: set secrets.anthropicApiKey, or CITERAG_GENERATOR=extractive
 in extraEnv to answer without an LLM.

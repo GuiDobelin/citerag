@@ -71,6 +71,15 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- if and (eq .Values.store "qdrant") (not .Values.qdrant.url) }}
 {{- fail "store=qdrant needs qdrant.url, for example http://qdrant.qdrant.svc.cluster.local:6333" }}
 {{- end }}
+{{- if and .Values.existingSecret (or .Values.secrets.anthropicApiKey .Values.secrets.apiKeys) }}
+{{- fail "set either existingSecret or secrets.anthropicApiKey/secrets.apiKeys, not both: with existingSecret the inline secrets would be ignored" }}
+{{- end }}
+{{- if and (not .Values.existingSecret) .Values.secrets.anthropicApiKey (not .Values.secretKeys.anthropicApiKey) }}
+{{- fail "secrets.anthropicApiKey needs secretKeys.anthropicApiKey, the key name in the Secret" }}
+{{- end }}
+{{- if and (not .Values.existingSecret) .Values.secrets.apiKeys (not .Values.secretKeys.apiKeys) }}
+{{- fail "secrets.apiKeys needs secretKeys.apiKeys, the key name in the Secret" }}
+{{- end }}
 {{- $managed := include "citerag.managedEnv" . | fromJsonArray }}
 {{- range .Values.extraEnv }}
 {{- if has .name $managed }}

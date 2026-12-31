@@ -139,7 +139,7 @@ def test_qdrant_values_render_replicas_without_a_volume():
         ("CITERAG_API_KEYS", "CITERAG_API_KEYS"),
     ):
         ref = variables[name]["valueFrom"]["secretKeyRef"]
-        assert ref == {"name": "citerag-secrets", "key": key, "optional": True}
+        assert ref == {"name": "citerag-secrets", "key": key}
 
     assert manifests[("Service", "rag-citerag")]["spec"]["sessionAffinity"] == "ClientIP"
     ingress = manifests[("Ingress", "rag-citerag")]["spec"]
@@ -157,7 +157,7 @@ def test_secret_values_create_a_secret_and_roll_the_pods_when_it_changes():
     assert base64.b64decode(secret["data"]["ANTHROPIC_API_KEY"]) == b"test-anthropic"
     assert base64.b64decode(secret["data"]["CITERAG_API_KEYS"]) == b"a:k1"
     ref = env(manifests)["CITERAG_API_KEYS"]["valueFrom"]["secretKeyRef"]
-    assert ref == {"name": "rag-citerag", "key": "CITERAG_API_KEYS", "optional": False}
+    assert ref == {"name": "rag-citerag", "key": "CITERAG_API_KEYS"}
 
     annotations = deployment(manifests)["spec"]["template"]["metadata"]["annotations"]
     changed = render(*args[:3], "secrets.apiKeys=a:k2")
@@ -171,6 +171,22 @@ def test_only_the_configured_secret_key_is_referenced():
     variables = env(manifests)
     assert "ANTHROPIC_API_KEY" not in variables
     assert set(manifests[("Secret", "rag-citerag")]["data"]) == {"CITERAG_API_KEYS"}
+
+
+@needs_helm
+def test_existing_secret_refs_are_required_and_can_be_turned_off():
+    args = ["--set", "existingSecret=mine", "--set", "secretKeys.anthropicApiKey=claude"]
+    variables = env(render(*args))
+    # Not optional: a missing Secret or key blocks the pod instead of disabling auth.
+    assert variables["ANTHROPIC_API_KEY"]["valueFrom"]["secretKeyRef"] == {
+        "name": "mine",
+        "key": "claude",
+    }
+    assert "optional" not in variables["CITERAG_API_KEYS"]["valueFrom"]["secretKeyRef"]
+
+    variables = env(render("--set", "existingSecret=mine", "--set", "secretKeys.anthropicApiKey="))
+    assert "ANTHROPIC_API_KEY" not in variables
+    assert "CITERAG_API_KEYS" in variables
 
 
 @needs_helm
@@ -207,8 +223,18 @@ def test_several_replicas_with_the_memory_store_fail_with_a_clear_message():
             ["--set", "extraEnv[0].name=ANTHROPIC_API_KEY", "--set", "extraEnv[0].value=x"],
             "extraEnv may not set ANTHROPIC_API_KEY",
         ),
+        (
+            ["--set", "existingSecret=mine", "--set", "secrets.apiKeys=a:k1"],
+            "set either existingSecret or secrets.anthropicApiKey/secrets.apiKeys, not both",
+        ),
     ],
-    ids=["qdrant-without-url", "unknown-store", "managed-setting", "secret-in-plain-env"],
+    ids=[
+        "qdrant-without-url",
+        "unknown-store",
+        "managed-setting",
+        "secret-in-plain-env",
+        "existing-and-inline-secrets",
+    ],
 )
 def test_invalid_values_fail_to_render(args, message):
     assert message in render_error(*args)

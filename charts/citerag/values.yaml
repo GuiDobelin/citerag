@@ -36,7 +36,9 @@ secrets:
   apiKeys: ""
 
 existingSecret: ""
-# Key names inside the Secret (the chart's own Secret or `existingSecret`).
+# Key names inside the Secret (the chart's own Secret or `existingSecret`). With
+# `existingSecret` both keys must exist, or the pod does not start; set a name to "" to not
+# read that variable at all (for example `apiKeys: ""` for a deployment without auth).
 secretKeys:
   anthropicApiKey: ANTHROPIC_API_KEY
   apiKeys: CITERAG_API_KEYS
