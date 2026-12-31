@@ -66,21 +66,21 @@ spec:
               value: {{ .Values.qdrant.collection | quote }}
             {{- end }}
             {{- if $secretName }}
-            {{- if or .Values.existingSecret .Values.secrets.anthropicApiKey }}
+            {{- /* Required refs: a missing Secret or key keeps the pod from starting rather
+                   than running it without authentication. */}}
+            {{- if (ternary .Values.secretKeys.anthropicApiKey .Values.secrets.anthropicApiKey (not (empty .Values.existingSecret))) }}
             - name: ANTHROPIC_API_KEY
               valueFrom:
                 secretKeyRef:
                   name: {{ $secretName }}
                   key: {{ .Values.secretKeys.anthropicApiKey }}
-                  optional: {{ not (empty .Values.existingSecret) }}
             {{- end }}
-            {{- if or .Values.existingSecret .Values.secrets.apiKeys }}
+            {{- if (ternary .Values.secretKeys.apiKeys .Values.secrets.apiKeys (not (empty .Values.existingSecret))) }}
             - name: CITERAG_API_KEYS
               valueFrom:
                 secretKeyRef:
                   name: {{ $secretName }}
                   key: {{ .Values.secretKeys.apiKeys }}
-                  optional: {{ not (empty .Values.existingSecret) }}
             {{- end }}
             {{- end }}
             {{- with .Values.extraEnv }}
