@@ -49,6 +49,10 @@ def test_deploy_guides_are_linked_from_nav():
         for section in nav["nav"]
         if isinstance(section, dict) and "Deploy" in section
     )
-    assert deploy == [{"Render": "deploy-render.md"}, {"Fly.io": "deploy-fly.md"}]
+    assert deploy == [
+        {"Render": "deploy-render.md"},
+        {"Fly.io": "deploy-fly.md"},
+        {"Kubernetes (Helm)": "deploy-kubernetes.md"},
+    ]
     for page in (next(iter(item.values())) for item in deploy):
         assert (ROOT / "docs" / page).is_file()

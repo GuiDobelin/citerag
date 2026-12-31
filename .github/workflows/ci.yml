@@ -18,9 +18,13 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       - run: pip install -e ".[dev]"
+      # The runner image ships Helm; fail instead of skipping the chart tests without it.
+      - run: helm version
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest -q
+        env:
+          CITERAG_REQUIRE_HELM: "1"
 
   docker:
     runs-on: ubuntu-latest
