@@ -556,6 +556,9 @@ it instead of duplicating it.
   are lost on restart, and with several replicas each one only knows its own jobs, so poll
   `GET /jobs/{job_id}` through sticky sessions or on the same instance. The indexed documents
   themselves are in the store and are not affected.
+- **Deploying:** there are guides for [Render](docs/deploy-render.md),
+  [Fly.io](docs/deploy-fly.md) and [Kubernetes](docs/deploy-kubernetes.md) with the Helm chart
+  in [`charts/citerag`](charts/citerag), which refuses several replicas on the `memory` store.
 - **Costs:** lower `CITERAG_CLAUDE_EFFORT` or `CITERAG_TOP_K`, or use a smaller model.
 
 ## Observability
@@ -777,7 +780,7 @@ your CPU are all a pull request needs.
 - [x] Minimal web UI (upload, chat with citations, ask about selected documents)
 - [x] Observability: structured logs, Prometheus metrics, token usage and cost per question
 - [x] Python client (sync and async, with streaming)
-- [ ] Documentation site and deploy guides (Render, Fly.io, Helm)
+- [x] Documentation site and deploy guides (Render, Fly.io, Helm)
 
 Ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 

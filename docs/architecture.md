@@ -48,4 +48,8 @@ it instead of duplicating it.
   are lost on restart, and with several replicas each one only knows its own jobs, so poll
   `GET /jobs/{job_id}` through sticky sessions or on the same instance. The indexed documents
   themselves are in the store and are not affected.
+- **Deploying:** there are guides for [Render](deploy-render.md),
+  [Fly.io](deploy-fly.md) and [Kubernetes](deploy-kubernetes.md) with the Helm chart in
+  [`charts/citerag`](https://github.com/GuiDobelin/citerag/tree/main/charts/citerag), which
+  refuses several replicas on the `memory` store.
 - **Costs:** lower `CITERAG_CLAUDE_EFFORT` or `CITERAG_TOP_K`, or use a smaller model.

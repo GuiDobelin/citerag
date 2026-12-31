@@ -25,6 +25,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The docs site is published to <https://guidobelin.github.io/citerag/> on every push to
   `main` by a `Docs` workflow, which also builds it with `--strict` on pull requests that touch
   it. `Documentation` URL in the package metadata and a docs badge in the README (#119).
+- Helm chart in `charts/citerag` and a "Kubernetes (Helm)" docs page: Deployment with
+  startup/liveness/readiness probes on `/health`, non-root pod with all capabilities dropped,
+  Service, optional Ingress, PersistentVolumeClaim for the `memory` store (kept on uninstall,
+  `Recreate` strategy), chart-made Secret or `existingSecret` for `ANTHROPIC_API_KEY` and
+  `CITERAG_API_KEYS`, `extraEnv` for any setting, external Qdrant for several replicas.
+  Rendering fails with a clear message for more than one replica on the `memory` store, a
+  Qdrant store without a URL, or `extraEnv` overriding a variable the chart manages. CI runs
+  `helm lint` and `helm template` tests (#121).
 
 ### Fixed
 
