@@ -14,8 +14,8 @@ probes.
   image yet, so build the repository's `Dockerfile` and push it:
 
     ```sh
-    docker build -t registry.example.com/citerag:0.9.1 .
-    docker push registry.example.com/citerag:0.9.1
+    docker build -t registry.example.com/citerag:0.9.2 .
+    docker push registry.example.com/citerag:0.9.2
     ```
 
     The image tag defaults to the chart's `appVersion` (the citerag version).

@@ -6,7 +6,7 @@ replicaCount: 1
 
 image:
   # There is no public image yet: build the repository's Dockerfile and push it to your
-  # registry, for example `docker build -t registry.example.com/citerag:0.9.1 .`.
+  # registry, for example `docker build -t registry.example.com/citerag:0.9.2 .`.
   repository: citerag
   # Defaults to the chart's appVersion.
   tag: ""
