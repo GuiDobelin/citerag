@@ -5,7 +5,7 @@ type: application
 # Chart version, bumped when the chart changes.
 version: 0.1.0
 # The citerag release the chart deploys by default (image tag). Kept equal to the package version.
-appVersion: "0.9.1"
+appVersion: "0.9.2"
 home: https://guidobelin.github.io/citerag/
 sources:
   - https://github.com/GuiDobelin/citerag

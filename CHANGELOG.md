@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.2] - 2027-01-01
+
 ### Added
 
 - Documentation site built with MkDocs and Material for MkDocs (`mkdocs.yml`, pages in
@@ -22,9 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Deployment configs and guides for Render (`deploy/render.yaml` Blueprint) and Fly.io
   (`deploy/fly.toml`): one instance with a persistent disk at `/data`, `/health` check,
   secrets kept out of the files; a test checks both configs only use real settings (#120).
-- The docs site is published to <https://guidobelin.github.io/citerag/> on every push to
-  `main` by a `Docs` workflow, which also builds it with `--strict` on pull requests that touch
-  it. `Documentation` URL in the package metadata and a docs badge in the README (#119).
+- A `Docs` workflow builds the site with `--strict` on pull requests that touch it and, on
+  every push to `main`, publishes it to <https://guidobelin.github.io/citerag/>. Until GitHub
+  Pages is enabled for the repository the deploy step is skipped with a warning.
+  `Documentation` URL in the package metadata and a docs badge in the README (#119).
 - Helm chart in `charts/citerag` and a "Kubernetes (Helm)" docs page: Deployment with
   startup/liveness/readiness probes on `/health`, non-root pod with all capabilities dropped,
   Service, optional Ingress, PersistentVolumeClaim for the `memory` store (kept on uninstall,
@@ -280,7 +283,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   files and answer questions with verifiable citations, using Claude or an offline extractive
   generator, with an in-process vector store or Qdrant.
 
-[Unreleased]: https://github.com/GuiDobelin/citerag/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/GuiDobelin/citerag/compare/v0.9.2...HEAD
+[0.9.2]: https://github.com/GuiDobelin/citerag/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/GuiDobelin/citerag/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/GuiDobelin/citerag/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/GuiDobelin/citerag/compare/v0.7.0...v0.8.0
